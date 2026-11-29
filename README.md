@@ -14,6 +14,7 @@ O projeto processa demonstrações financeiras padronizadas (DFP) da CVM:
 * **DRE** (Demonstração do Resultado do Exercício) — receitas, despesas e resultado
 * **BPA** (Balanço Patrimonial Ativo) — ativos
 * **BPP** (Balanço Patrimonial Passivo) — passivos e patrimônio líquido
+* **DFC** (Demonstração do Fluxo de Caixa) — geração e aplicação de caixa, métodos direto e indireto
 
 Os dados são extraídos do [Portal de Dados Abertos da CVM](https://dados.cvm.gov.br/), processados em camadas (bronze → silver) e armazenados em Unity Catalog para análise.
 
@@ -27,14 +28,14 @@ Os dados são extraídos do [Portal de Dados Abertos da CVM](https://dados.cvm.g
 ```
 
 **Bronze** (`01_bronze/`): Preservação dos dados brutos da fonte
-* 3 notebooks: `101_cvm_dfp_dre`, `102_cvm_dfp_bpa`, `103_cvm_dfp_bpp`
-* Tabelas: `{SCHEMA_BRONZE}.101_dre_dfp`, `102_bpa_dfp`, `103_bpp_dfp` (via config_parametros)
+* 4 notebooks: `101_cvm_dfp_dre`, `102_cvm_dfp_bpa`, `103_cvm_dfp_bpp`, `104_cvm_dfp_dfc`
+* Tabelas: `{SCHEMA_BRONZE}.101_dre_dfp`, `102_bpa_dfp`, `103_bpp_dfp`, `104_dfc_dfp` (via config_parametros)
 * Estratégia: APPEND-ONLY (histórico completo, idempotente)
 * Guardrails: arquivo vazio, schema inválido
 
 **Silver** (`02_silver/`): Dados limpos, tipados e enriquecidos
-* 3 notebooks: `201_cvm_dfp_dre`, `202_cvm_dfp_bpa`, `203_cvm_dfp_bpp`
-* Tabelas: `{SCHEMA_SILVER}.201_dre_dfp`, `202_bpa_dfp`, `203_bpp_dfp` (via config_parametros)
+* 4 notebooks: `201_cvm_dfp_dre`, `202_cvm_dfp_bpa`, `203_cvm_dfp_bpp`, `204_cvm_dfp_dfc`
+* Tabelas: `{SCHEMA_SILVER}.201_dre_dfp`, `202_bpa_dfp`, `203_bpp_dfp`, `204_dfc_dfp` (via config_parametros)
 * Transformações: conversão de tipos, normalização de escala monetária, filtro de duplicatas, colunas derivadas (ANO, TRIMESTRE, MES)
 * Estratégia: REPLACE WHERE (substituição atômica por período)
 * Guardrails: bronze vazia para o ano
@@ -65,17 +66,20 @@ projeto-cvm-dados-financeiros/
 ├── 01_bronze/
 │   ├── 101_cvm_dfp_dre.py                          # DRE consolidada → bronze
 │   ├── 102_cvm_dfp_bpa.py                          # BPA consolidado → bronze
-│   └── 103_cvm_dfp_bpp.py                          # BPP consolidado → bronze
+│   ├── 103_cvm_dfp_bpp.py                          # BPP consolidado → bronze
+│   └── 104_cvm_dfp_dfc.py                          # DFC (união MD+MI) → bronze
 ├── 02_silver/
 │   ├── 201_cvm_dfp_dre.py                          # Bronze DRE → silver (limpo, tipado)
 │   ├── 202_cvm_dfp_bpa.py                          # Bronze BPA → silver (limpo, tipado)
-│   └── 203_cvm_dfp_bpp.py                          # Bronze BPP → silver (limpo, tipado)
+│   ├── 203_cvm_dfp_bpp.py                          # Bronze BPP → silver (limpo, tipado)
+│   └── 204_cvm_dfp_dfc.py                          # Bronze DFC → silver (limpo, tipado)
 ├── 03_gold/
 │   └── README.md                                   # Descrição da camada planejada
 ├── 04_exploracao/
 │   ├── EDA_001_analise_dre_silver.ipynb            # EDA DRE silver
 │   ├── EDA_002_analise_bpa_silver.py               # EDA BPA silver
-│   └── EDA_003_analise_bpp_silver.py               # EDA BPP silver
+│   ├── EDA_003_analise_bpp_silver.py               # EDA BPP silver
+│   └── EDA_004_analise_dfc_silver.py               # EDA DFC silver
 ├── 05_apoio/
 │   ├── 001_ddl_create_tables.py                    # Criação de schemas e tabelas UC
 │   ├── 004_verificacao_diaria_landing.py           # Verificação da landing zone
@@ -87,7 +91,8 @@ projeto-cvm-dados-financeiros/
 ├── 06_testes/
 │   ├── test_integracao_bpa.py                      # Validação E2E BPA Bronze→Silver
 │   ├── test_integracao_bpp.py                      # Validação E2E BPP Bronze→Silver
-│   └── test_integracao_dre.py                      # Validação E2E DRE Bronze→Silver
+│   ├── test_integracao_dre.py                      # Validação E2E DRE Bronze→Silver
+│   └── test_integracao_dfc.py                      # Validação E2E DFC Bronze→Silver
 ├── assets/
 │   └── painel_obs_cvm.gif                          # GIF do painel de observabilidade
 ├── resources/
@@ -149,7 +154,7 @@ Configuração em `databricks.yml` e `resources/jobs/*.yml`.
 
 ### Via Lakeflow Jobs (Recomendado)
 
-O job `pipeline_semanal` orquestra Bronze→Silver para DRE, BPA e BPP em três trilhos paralelos (7 tasks). Orquestração e download não são tasks deste job — o download é feito pelo job `verificacao_diaria`.
+O job `pipeline_semanal` orquestra Bronze→Silver para DRE, BPA, BPP e DFC em quatro trilhos paralelos (9 tasks). Orquestração e download não são tasks deste job — o download é feito pelo job `verificacao_diaria`.
 
 **Jobs**:
 
@@ -173,7 +178,7 @@ databricks bundle run pipeline_semanal -t dev
 
 ### Testes de Integração
 
-Job `testes_integracao_cvm` valida pipeline Bronze→Silver para DRE, BPA e BPP (ano 2021). Execução sequencial com fail-fast: cada demonstração percorre 3 tasks (Bronze, Silver, validação) e a próxima só inicia após a validação da anterior — DRE → BPA → BPP.
+Job `testes_integracao_cvm` valida pipeline Bronze→Silver para DRE, BPA, BPP e DFC (ano 2021). Execução sequencial com fail-fast: cada demonstração percorre 3 tasks (Bronze, Silver, validação) e a próxima só inicia após a validação da anterior — DRE → BPA → BPP → DFC.
 
 ```bash
 # Deploy job de testes
@@ -236,6 +241,8 @@ O dashboard está versionado em `resources/dashboards/` e declarado no bundle vi
 * `dfp_cia_aberta_DRE_con_{ANO}.csv` - DRE consolidada
 * `dfp_cia_aberta_BPA_con_{ANO}.csv` - Balanço Patrimonial Ativo consolidado
 * `dfp_cia_aberta_BPP_con_{ANO}.csv` - Balanço Patrimonial Passivo consolidado
+* `dfp_cia_aberta_DFC_MD_con_{ANO}.csv` - DFC método direto consolidada
+* `dfp_cia_aberta_DFC_MI_con_{ANO}.csv` - DFC método indireto consolidada
 
 Detalhes sobre estrutura dos dados e conceitos de negócio em [`00_documentacao/negocio/dicionario_dados.md`](00_documentacao/negocio/dicionario_dados.md).
 

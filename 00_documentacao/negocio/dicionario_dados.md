@@ -67,6 +67,32 @@ Receita de Venda de Bens e/ou Serviços
 = Resultado Líquido do Período
 ```
 
+## Demonstração do Fluxo de Caixa (DFC)
+
+### O que é a DFC?
+
+A **DFC** demonstra a geração e a aplicação de caixa no exercício, estruturada em blocos:
+* `6.01` — Atividades operacionais
+* `6.02` — Atividades de investimento
+* `6.03` — Atividades de financiamento
+* `6.04` — Variação de caixa e equivalentes
+* `6.05` — Saldo final de caixa e equivalentes
+
+### Método Direto vs. Método Indireto
+
+A CVM publica a DFC em **dois arquivos por ano**, e cada companhia reporta em apenas um dos métodos por exercício:
+* `DFC_MD` (método direto) — minoritária das companhias
+* `DFC_MI` (método indireto) — majoritária das companhias
+
+Ambos são ingeridos numa única tabela Bronze (`104_dfc_dfp`); a origem de cada registro fica em `_source_file`. Na Silver, a coluna derivada `METODO_DFC` (de `GRUPO_DFP`) registra o método e integra a chave de unicidade. O EDA 004 (15/11/2026, dataset completo: 249.330 registros, 538 empresas, 2021-2026) confirmou o invariante de método único — zero violações — mas 12 empresas migram de método entre exercícios: o método é atributo do reporte, não da empresa.
+
+### Regras de Agregação (validadas no EDA 004)
+
+* **Blocos aditivos**: `6.01`, `6.02` e `6.03` — a soma dos filhos recompõe o pai (99,8-99,9% dos casos). `6.04` é conta folha
+* **`6.05` é derivada, não aditiva**: fórmula `6.05 = 6.01 + 6.02 + 6.03 + 6.04`, válida em 99,7% dos períodos. Somar `6.05` junto dos demais blocos gera dupla contagem
+* **`DS_CONTA` não é chave semântica**: 121 contas têm mais de uma descrição, e no nível analítico a descrição é essencialmente livre por empresa (ex.: `6.01.01.10` com 594 descrições em 3.701 registros). Joins e filtros sempre por `CD_CONTA`
+* **Séries temporais**: fixar `ORDEM_EXERC` para comparações entre períodos
+
 ## Estrutura dos Dados Fonte (CVM)
 
 ### Formato de Entrega
@@ -74,6 +100,7 @@ Receita de Venda de Bens e/ou Serviços
 * **Formato**: Arquivo ZIP contendo múltiplos CSVs
 * **URL**: `https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/DFP/DADOS/dfp_cia_aberta_{ANO}.zip`
 * **Arquivo DRE Consolidada**: `dfp_cia_aberta_DRE_con_{ANO}.csv`
+* **Arquivos DFC Consolidada**: `dfp_cia_aberta_DFC_MD_con_{ANO}.csv` e `dfp_cia_aberta_DFC_MI_con_{ANO}.csv`
 * **Encoding**: ISO-8859-1 (Latin-1)
 * **Separador**: `;` (ponto e vírgula)
 
@@ -192,16 +219,17 @@ A camada Silver enriquece os dados com 4 colunas derivadas da estrutura hierárq
 
 ### Chave de Unicidade da Silver
 
-A chave de negócio da Silver é composta por **4 colunas**:
+A chave de negócio da Silver é composta por **4 colunas** — **5 na DFC**, que acrescenta `METODO_DFC`:
 
 ```
-(CNPJ_CIA, DT_REFER, CD_CONTA, ORDEM_EXERC)
+(CNPJ_CIA, DT_REFER, CD_CONTA, ORDEM_EXERC)               — DRE, BPA, BPP
+(CNPJ_CIA, DT_REFER, CD_CONTA, ORDEM_EXERC, METODO_DFC)   — DFC
 ```
 
 `VERSAO` e `GRUPO_DFP` — listadas acima como colunas principais da fonte CVM — **não participam da deduplicação** na Silver:
 
 * **VERSAO**: a Silver seleciona apenas a versão mais recente via Window Function (`ORDER BY _versao_ingestao DESC, row_number() == 1`). Incluir `VERSAO` na chave manteria múltiplas versões do mesmo registro.
-* **GRUPO_DFP**: cada notebook Silver processa um tipo de demonstração a partir de uma tabela Bronze dedicada (DRE -> `101_dre_dfp`, BPA -> `102_bpa_dfp`, BPP -> `103_bpp_dfp`). A separação por grupo é garantida pela divisão de tabelas.
+* **GRUPO_DFP**: cada notebook Silver processa um tipo de demonstração a partir de uma tabela Bronze dedicada (DRE -> `101_dre_dfp`, BPA -> `102_bpa_dfp`, BPP -> `103_bpp_dfp`, DFC -> `104_dfc_dfp`). A separação por grupo é garantida pela divisão de tabelas.
 
 > **Detalhes técnicos**: ver [guardrails.md](../tecnica/guardrails.md) — seção "Chave de Unicidade da Silver".
 

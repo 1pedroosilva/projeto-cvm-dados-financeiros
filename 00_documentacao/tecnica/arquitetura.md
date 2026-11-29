@@ -127,6 +127,7 @@ O projeto segue a arquitetura medalhão, um padrão consolidado em lakehouse que
 * `101_cvm_dfp_dre.py` → Tabela `{SCHEMA_BRONZE}.101_dre_dfp`
 * `102_cvm_dfp_bpa.py` → Tabela `{SCHEMA_BRONZE}.102_bpa_dfp`
 * `103_cvm_dfp_bpp.py` → Tabela `{SCHEMA_BRONZE}.103_bpp_dfp`
+* `104_cvm_dfp_dfc.py` → Tabela `{SCHEMA_BRONZE}.104_dfc_dfp`
 
 **Pipeline**:
 1. **Leitura** do ZIP na Landing Zone
@@ -173,6 +174,7 @@ O projeto segue a arquitetura medalhão, um padrão consolidado em lakehouse que
 * `201_cvm_dfp_dre.py` → Tabela `{SCHEMA_SILVER}.201_dre_dfp`
 * `202_cvm_dfp_bpa.py` → Tabela `{SCHEMA_SILVER}.202_bpa_dfp`
 * `203_cvm_dfp_bpp.py` → Tabela `{SCHEMA_SILVER}.203_bpp_dfp`
+* `204_cvm_dfp_dfc.py` → Tabela `{SCHEMA_SILVER}.204_dfc_dfp`
 
 **Pipeline**:
 1. **Leitura da Bronze com Window Function** (filtro de versão mais recente via `_versao_ingestao`)
@@ -314,6 +316,7 @@ ANOS_PROCESSAR = inicializar_anos_processar()
 | `101_cvm_dfp_dre.py` | `{SCHEMA_BRONZE}.101_dre_dfp` | DRE (Resultado do Exercício) |
 | `102_cvm_dfp_bpa.py` | `{SCHEMA_BRONZE}.102_bpa_dfp` | BPA (Balanço Patrimonial Ativo) |
 | `103_cvm_dfp_bpp.py` | `{SCHEMA_BRONZE}.103_bpp_dfp` | BPP (Balanço Patrimonial Passivo) |
+| `104_cvm_dfp_dfc.py` | `{SCHEMA_BRONZE}.104_dfc_dfp` | DFC (Fluxo de Caixa, união MD+MI) |
 
 **Características Técnicas:**
 * **Origem**: Leitura de Landing Zone (`{VOLUME_LANDING_DFP}/{ano}/`)
@@ -321,6 +324,7 @@ ANOS_PROCESSAR = inicializar_anos_processar()
 * **Estratégia**: APPEND-ONLY (histórico completo preservado)
 * **Controle**: Registro em `{SCHEMA_APOIO}.controle_ingestao`
 * **Idempotência**: Mesma versão de arquivo gera mesma versão de dados
+* **DFC (`104`)**: Une as variantes `DFC_MD` (método direto) e `DFC_MI` (método indireto) do arquivo `_con` em uma única tabela — cada companhia reporta em apenas um método por exercício, portanto a união é completa sem duplicação. A origem de cada registro fica em `_source_file`. Guardrail de arquivo vazio adaptado: interrompe apenas quando ambas as variantes estão vazias (anos parciais)
 
 ### Camada Silver
 
@@ -331,6 +335,7 @@ ANOS_PROCESSAR = inicializar_anos_processar()
 | `201_cvm_dfp_dre.py` | `{SCHEMA_SILVER}.201_dre_dfp` | DRE transformada |
 | `202_cvm_dfp_bpa.py` | `{SCHEMA_SILVER}.202_bpa_dfp` | BPA transformada |
 | `203_cvm_dfp_bpp.py` | `{SCHEMA_SILVER}.203_bpp_dfp` | BPP transformada |
+| `204_cvm_dfp_dfc.py` | `{SCHEMA_SILVER}.204_dfc_dfp` | DFC transformada |
 
 **Características Técnicas:**
 * **Filtro de versão**: Window Function (ROW_NUMBER) para selecionar versão mais recente
@@ -338,6 +343,7 @@ ANOS_PROCESSAR = inicializar_anos_processar()
 * **Transformações**: Conversão de tipos, normalização de escala monetária (MIL → reais), colunas derivadas (ANO, TRIMESTRE, MES), enriquecimento hierárquico (ST_CONTA_FIXA, NIVEL_CONTA, CD_CONTA_PAI, CD_CONTA_RAIZ)
 * **Estratégia**: REPLACE WHERE (substituição atômica por período - elimina janela de vulnerabilidade do DELETE+APPEND)
 * **Particionamento**: Por ano (`ANO`)
+* **DFC (`204`)**: Coluna derivada `METODO_DFC` (de `GRUPO_DFP`) integra a chave de unicidade da deduplicação — junto de `CNPJ_CIA`, `DT_REFER`, `CD_CONTA`, `ORDEM_EXERC` — garantindo que registros de métodos distintos nunca colidam. Enriquecimento adicional com `TIPO_CONTA`
 
 ### Camada Gold
 

@@ -17,6 +17,28 @@ Registro cronológico de decisões arquiteturais e aprendizados técnicos do pro
 
 ---
 
+## 03-15/11/2026 - Ampliação de Escopo: DFC (Demonstração do Fluxo de Caixa)
+
+### Contexto
+O pipeline cobria DRE, BPA e BPP. A DFC é o quarto demonstrativo em escopo (sequência acordada: DVA/DRA depois, DMPL por último). Diferente dos demais, a CVM publica a DFC em dois arquivos por ano (método direto e método indireto).
+
+### Decisões
+* **Tabela bronze única `104_dfc_dfp` unindo MD+MI, não duas tabelas** -> Cada companhia reporta em apenas um método por exercício; a união é completa sem duplicação, com a origem por registro em `_source_file`
+* **`METODO_DFC` derivada de `GRUPO_DFP` na Silver, integrada à chave de unicidade** -> Garante que registros de métodos distintos nunca colidam na deduplicação
+* **Guardrail de arquivo vazio adaptado** -> Em anos parciais (ex.: 2026 em andamento), um dos arquivos pode estar vazio; a ingestão só PARA quando ambas as variantes estão vazias
+* **Regras da camada gold derivadas de EDA, não de intuição** -> EDA 004 (15/11/2026) validou as premissas antes de planejar o gold: `6.05` é derivada (não aditiva), joins por `CD_CONTA`, fixar `ORDEM_EXERC`
+
+### Implementado
+* Notebook `104_cvm_dfp_dfc` (Bronze): união MD+MI, guardrails, reconciliação em 4 pontos, APPEND-ONLY com versionamento
+* Notebook `204_cvm_dfp_dfc` (Silver): transformações padrão + `METODO_DFC` e `TIPO_CONTA`, REPLACE WHERE por ano
+* `job_pipeline_semanal.yml` expandido para 9 tasks (4 trilhos bronze → silver)
+* `EDA_004_analise_dfc_silver` e `test_integracao_dfc` criados e executados; invariante de método único confirmado (zero violações em 538 empresas × 6 anos)
+
+### Key Insight
+O invariante que sustentou a tabela bronze única foi confirmado nos dados, mas 12 empresas migram de método entre exercícios — o método é atributo do reporte, não da empresa. Por isso `METODO_DFC` precisa integrar a chave de unicidade, e `6.05` não pode ser somada como bloco aditivo (fórmula derivada `6.05 = 6.01 + 6.02 + 6.03 + 6.04` válida em 99,7% dos períodos).
+
+---
+
 ## 07/10/2026 - Refatoração da Observabilidade: Fase 2 — Dashboard Rewrite
 
 ### Contexto
