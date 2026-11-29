@@ -93,6 +93,22 @@ Ambos são ingeridos numa única tabela Bronze (`104_dfc_dfp`); a origem de cada
 * **`DS_CONTA` não é chave semântica**: 121 contas têm mais de uma descrição, e no nível analítico a descrição é essencialmente livre por empresa (ex.: `6.01.01.10` com 594 descrições em 3.701 registros). Joins e filtros sempre por `CD_CONTA`
 * **Séries temporais**: fixar `ORDEM_EXERC` para comparações entre períodos
 
+## Demonstração do Valor Adicionado (DVA)
+
+### O que é a DVA?
+
+A **DVA** demonstra a riqueza criada pela companhia no exercício (receitas menos insumos adquiridos de terceiros) e como foi distribuída: remuneração de pessoal, impostos, remuneração de capital de terceiros (juros) e de sócios (lucros/dividendos).
+
+**Neste projeto**: só a DVA consolidada (`DVA_con`), com cobertura idêntica à DRE em todos os anos (EDA_005).
+
+### Regras (validadas no EDA 005 — 205.813 registros, 539 empresas, 2021-2026)
+
+* **Hierarquia sem raiz de nível 1**: contas de nível 2 a 5 (`7.01` já é o topo; ex.: `7.08.01.01` — Remuneração Direta). `CD_CONTA_PAI` é NULL no nível 2
+* **`DS_CONTA` é texto livre**: até 157 descrições distintas para uma mesma conta entre empresas — joins e filtros sempre por `CD_CONTA`
+* **Valores negativos são legítimos** (19% dos registros): deduções e valores distribuídos entram com sinal negativo
+* **Duplicatas da fonte**: cópias exatas em massa (o padrão do projeto resolve); 32 chaves com cópias divergentes dentro da mesma versão (padrão: duas cópias com o valor real e uma zerada) — o guardrail `duplicatas_divergentes_intra_versao` da silver 205 sinaliza WARN, sem bloquear
+* **Escala monetária mista**: 98% dos registros em `MIL` — a silver normaliza para reais
+
 ## Estrutura dos Dados Fonte (CVM)
 
 ### Formato de Entrega
@@ -101,6 +117,7 @@ Ambos são ingeridos numa única tabela Bronze (`104_dfc_dfp`); a origem de cada
 * **URL**: `https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/DFP/DADOS/dfp_cia_aberta_{ANO}.zip`
 * **Arquivo DRE Consolidada**: `dfp_cia_aberta_DRE_con_{ANO}.csv`
 * **Arquivos DFC Consolidada**: `dfp_cia_aberta_DFC_MD_con_{ANO}.csv` e `dfp_cia_aberta_DFC_MI_con_{ANO}.csv`
+* **Arquivo DVA Consolidada**: `dfp_cia_aberta_DVA_con_{ANO}.csv`
 * **Encoding**: ISO-8859-1 (Latin-1)
 * **Separador**: `;` (ponto e vírgula)
 

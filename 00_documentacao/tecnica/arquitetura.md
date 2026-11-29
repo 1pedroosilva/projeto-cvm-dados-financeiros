@@ -128,6 +128,7 @@ O projeto segue a arquitetura medalhão, um padrão consolidado em lakehouse que
 * `102_cvm_dfp_bpa.py` → Tabela `{SCHEMA_BRONZE}.102_bpa_dfp`
 * `103_cvm_dfp_bpp.py` → Tabela `{SCHEMA_BRONZE}.103_bpp_dfp`
 * `104_cvm_dfp_dfc.py` → Tabela `{SCHEMA_BRONZE}.104_dfc_dfp`
+* `105_cvm_dfp_dva.py` → Tabela `{SCHEMA_BRONZE}.105_dva_dfp`
 
 **Pipeline**:
 1. **Leitura** do ZIP na Landing Zone
@@ -175,6 +176,7 @@ O projeto segue a arquitetura medalhão, um padrão consolidado em lakehouse que
 * `202_cvm_dfp_bpa.py` → Tabela `{SCHEMA_SILVER}.202_bpa_dfp`
 * `203_cvm_dfp_bpp.py` → Tabela `{SCHEMA_SILVER}.203_bpp_dfp`
 * `204_cvm_dfp_dfc.py` → Tabela `{SCHEMA_SILVER}.204_dfc_dfp`
+* `205_cvm_dfp_dva.py` → Tabela `{SCHEMA_SILVER}.205_dva_dfp`
 
 **Pipeline**:
 1. **Leitura da Bronze com Window Function** (filtro de versão mais recente via `_versao_ingestao`)
@@ -228,7 +230,7 @@ O projeto segue a arquitetura medalhão, um padrão consolidado em lakehouse que
 3. Compara `Last-Modified` do `_metadata.json` na landing contra `last_modified_cvm` do controle
 4. Três estados: (1) nunca processado, (2) fantasma (SUCCESS sem dados), (3) republicado (metadado diverge do controle)
 5. Aplica janela temporal (`JANELA_ANOS_RELEVANTE`)
-6. Consolida 6 fontes: 3 Bronze + 3 Silver
+6. Consolida 10 fontes: 5 Bronze + 5 Silver
 
 > **Nota**: O notebook `000_orquestrador_pipeline.py` foi removido do job de produção (890867014997453) em 19/09/2026 e posteriormente excluído do workspace. A detecção agora é distribuída — cada notebook chama `inicializar_anos_processar()` independentemente. Busca por arquivos novos na CVM (HTTP) é responsabilidade do job diário de download.
 >
@@ -317,6 +319,7 @@ ANOS_PROCESSAR = inicializar_anos_processar()
 | `102_cvm_dfp_bpa.py` | `{SCHEMA_BRONZE}.102_bpa_dfp` | BPA (Balanço Patrimonial Ativo) |
 | `103_cvm_dfp_bpp.py` | `{SCHEMA_BRONZE}.103_bpp_dfp` | BPP (Balanço Patrimonial Passivo) |
 | `104_cvm_dfp_dfc.py` | `{SCHEMA_BRONZE}.104_dfc_dfp` | DFC (Fluxo de Caixa, união MD+MI) |
+| `105_cvm_dfp_dva.py` | `{SCHEMA_BRONZE}.105_dva_dfp` | DVA (Valor Adicionado) |
 
 **Características Técnicas:**
 * **Origem**: Leitura de Landing Zone (`{VOLUME_LANDING_DFP}/{ano}/`)
@@ -336,6 +339,7 @@ ANOS_PROCESSAR = inicializar_anos_processar()
 | `202_cvm_dfp_bpa.py` | `{SCHEMA_SILVER}.202_bpa_dfp` | BPA transformada |
 | `203_cvm_dfp_bpp.py` | `{SCHEMA_SILVER}.203_bpp_dfp` | BPP transformada |
 | `204_cvm_dfp_dfc.py` | `{SCHEMA_SILVER}.204_dfc_dfp` | DFC transformada |
+| `205_cvm_dfp_dva.py` | `{SCHEMA_SILVER}.205_dva_dfp` | DVA transformada |
 
 **Características Técnicas:**
 * **Filtro de versão**: Window Function (ROW_NUMBER) para selecionar versão mais recente
@@ -344,6 +348,7 @@ ANOS_PROCESSAR = inicializar_anos_processar()
 * **Estratégia**: REPLACE WHERE (substituição atômica por período - elimina janela de vulnerabilidade do DELETE+APPEND)
 * **Particionamento**: Por ano (`ANO`)
 * **DFC (`204`)**: Coluna derivada `METODO_DFC` (de `GRUPO_DFP`) integra a chave de unicidade da deduplicação — junto de `CNPJ_CIA`, `DT_REFER`, `CD_CONTA`, `ORDEM_EXERC` — garantindo que registros de métodos distintos nunca colidam. Enriquecimento adicional com `TIPO_CONTA`
+* **DVA (`205`)**: Guardrail `duplicatas_divergentes_intra_versao` (WARN) sinaliza cópias com valores divergentes dentro da mesma versão de ingestão — padrão raro da fonte (EDA_005); as demais duplicatas são cópias exatas resolvidas pelo dedup padrão
 
 ### Camada Gold
 

@@ -110,6 +110,7 @@ def test_deteccao_automatica_consolida_multiplas_fontes(monkeypatch):
             "bpa": [2023, 2024],
             "bpp": [2025],
             "dfc": [2024],
+            "dva": [2024],
             "dre_silver": [2023],
             "bpa_silver": [2024],
             "bpp_silver": [2025],
@@ -122,7 +123,7 @@ def test_deteccao_automatica_consolida_multiplas_fontes(monkeypatch):
 
     resultado = config.inicializar_anos_processar(silent=True)
     assert resultado == [2023, 2024, 2025]
-    assert len(chamadas) == 8
+    assert len(chamadas) == 9
 
 
 # ---------------------------------------------------------------------------

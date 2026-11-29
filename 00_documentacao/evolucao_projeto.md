@@ -1239,3 +1239,29 @@ Implementação da Fase 0 da refatoração de observabilidade. O documento de de
 ### Key Insight
 `system.lakeflow.jobs` tem coluna `tags` (map) com a chave `ambiente` preenchida para todos os jobs CVM ativos. Isso elimina a necessidade de manter um mapeamento manual `job_id -> ambiente` — o filtro `tags['ambiente'] = AMBIENTE` resolve naturalmente qual ambiente cada job pertence, sem infra adicional.
 
+---
+
+## 29/11/2026 - Expansão para DVA: Bronze 105 e EDA_005
+
+### Contexto
+Expansão do pipeline para a quinta demonstração do ZIP anual da CVM: DVA (Demonstração do Valor Adicionado), arquivo `dfp_cia_aberta_DVA_con_{ANO}.csv`. Protocolo do projeto: ingestão bronze, EDA entre bronze e silver, depois implementação da silver.
+
+### Decisão
+* Bronze 105 espelha 101-103 (mesma estrutura, guardrails e metadados), sem peculiaridades como a união MD+MI da DFC
+* EDA_005 (205.813 registros, 539 empresas, 2021-2026) fechou as decisões da silver 205:
+  * Dedup: reutilizar `deduplicar_por_versao` — as duplicatas da fonte são cópias exatas em massa (2.330 excedentes em 23 CNPJs; na DRE chegam a 1.058.361 em 525 CNPJs) e o tratamento "Bronze preserva, Silver colapsa" resolve 97% do volume
+  * Exceção marginal: 32 chaves com valores divergentes dentro da mesma versão (padrão: duas cópias com o valor real e uma zerada) — a silver deve sinalizar, não bloquear; o mesmo padrão existe na DRE (18 chaves)
+  * `derivar_hierarquia_conta` funciona sem adaptação — a DVA tem níveis 2 a 5, sem raiz de nível 1
+  * Cast de `VL_CONTA` direto (a DVA não usa vírgula decimal); `DS_CONTA` mantida como texto livre da empresa
+
+### Implementado
+* Notebook `105_cvm_dfp_dva` (criado em git folder via CLI workspace import SOURCE), DDL da bronze 105 em `001_ddl_create_tables`, `COLUNAS_ESSENCIAIS_DVA` e fonte `dva` em `config_parametros`, `ambientes.json` atualizado, testes com 9 fontes mockadas
+* Bronze 105 executada manualmente em dev: 2021-2026, 205.813 registros, sem falhas nem guardrails disparados
+* `EDA_005_analise_dva_bronze` criado e executado em `04_exploracao/`
+* DDL da silver `205_dva_dfp` adicionada ao `001_ddl_create_tables`
+* Notebook `205_cvm_dfp_dva` criado (espelho do 201, sem `TIPO_ESTRUTURAL`, com guardrail novo `duplicatas_divergentes_intra_versao` em WARN) e executado em dev: 203.345 registros em 2021-2026 — exatamente as chaves únicas previstas no EDA_005; o guardrail disparou em 32 chaves (4 em 2023, 28 em 2025), sem bloquear
+* Correção da detecção de anos: `dva_silver` estava ausente em `FONTE_TABELA_DESTINO` e `fontes_config` (décima fonte da detecção) — a primeira execução da silver rodou só o fallback [2026]; corrigida, processou 2021-2025 e pulou 2026 por idempotência
+
+### Key Insight
+As duplicatas da fonte CVM não são erro: o CSV é um relatório extraído de sistema que repete linhas em cópias exatas por quebras de seção. O tratamento do projeto resolve o volume; a minoria divergente (uma cópia com valor zerado) só precisa de sinalização, não de bloqueio.
+
