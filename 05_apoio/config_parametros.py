@@ -51,6 +51,7 @@ TIPOS_DFP = {
     'bpp': 'BPP',      # Balanço Patrimonial Passivo
     'dfc': 'DFC',      # Demonstração do Fluxo de Caixa
     'dva': 'DVA',      # Demonstração do Valor Adicionado
+    'dra': 'DRA',      # Demonstração do Resultado Abrangente
     'dmpl': 'DMPL'     # Demonstração das Mutações do Patrimônio Líquido
 }
 
@@ -301,11 +302,13 @@ FONTE_TABELA_DESTINO = {
     'bpp': f"{CATALOG_NAME}.{SCHEMA_BRONZE}.103_bpp_dfp",
     'dfc': f"{CATALOG_NAME}.{SCHEMA_BRONZE}.104_dfc_dfp",
     'dva': f"{CATALOG_NAME}.{SCHEMA_BRONZE}.105_dva_dfp",
+    'dra': f"{CATALOG_NAME}.{SCHEMA_BRONZE}.106_dra_dfp",
     'dre_silver': f"{CATALOG_NAME}.{SCHEMA_SILVER}.201_dre_dfp",
     'bpa_silver': f"{CATALOG_NAME}.{SCHEMA_SILVER}.202_bpa_dfp",
     'bpp_silver': f"{CATALOG_NAME}.{SCHEMA_SILVER}.203_bpp_dfp",
     'dfc_silver': f"{CATALOG_NAME}.{SCHEMA_SILVER}.204_dfc_dfp",
     'dva_silver': f"{CATALOG_NAME}.{SCHEMA_SILVER}.205_dva_dfp",
+    'dra_silver': f"{CATALOG_NAME}.{SCHEMA_SILVER}.206_dra_dfp",
 }
 
 # ============================================================================
@@ -674,7 +677,7 @@ def get_url_arquivo_cvm(ano: int, tipo: str = None) -> str:
 
     Args:
         ano: Ano fiscal (ex: 2023).
-        tipo: Tipo de demonstração (ex: 'dre', 'bpa', 'bpp', 'dfc', 'dva',
+        tipo: Tipo de demonstração (ex: 'dre', 'bpa', 'bpp', 'dfc', 'dva', 'dra',
             'dmpl'). Se None, retorna URL do ZIP combinado (todas as
             demonstrações). Se fornecido, retorna URL específica do tipo.
 
@@ -925,6 +928,27 @@ COLUNAS_ESSENCIAIS_DVA = [
 # DVA (valor adicionado) segue o mesmo schema da DRE: demonstração de período,
 # com DT_INI_EXERC e DT_FIM_EXERC. Fonte única (CSV DVA _con consolidado).
 
+COLUNAS_ESSENCIAIS_DRA = [
+    "CNPJ_CIA",
+    "DT_REFER",
+    "VERSAO",
+    "DENOM_CIA",
+    "CD_CVM",
+    "GRUPO_DFP",
+    "MOEDA",
+    "ESCALA_MOEDA",
+    "ORDEM_EXERC",
+    "DT_INI_EXERC",
+    "DT_FIM_EXERC",
+    "CD_CONTA",
+    "DS_CONTA",
+    "VL_CONTA",
+    "ST_CONTA_FIXA"
+]
+
+# DRA (resultado abrangente) segue o mesmo schema da DRE: demonstração de período,
+# com DT_INI_EXERC e DT_FIM_EXERC. Fonte única (CSV DRA _con consolidado).
+
 COLUNAS_ESSENCIAIS_BPA = [
     "CNPJ_CIA",
     "DT_REFER",
@@ -1071,11 +1095,13 @@ def inicializar_anos_processar(force_anos: list = None, silent: bool = False) ->
                 ('bpp', 'bpp'),
                 ('dfc', 'dfc'),
                 ('dva', 'dva'),
+                ('dra', 'dra'),
                 ('dre_silver', 'dre'),
                 ('bpa_silver', 'bpa'),
                 ('bpp_silver', 'bpp'),
                 ('dfc_silver', 'dfc'),
-                ('dva_silver', 'dva')
+                ('dva_silver', 'dva'),
+                ('dra_silver', 'dra')
             ]
 
             anos_consolidados = set()

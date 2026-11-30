@@ -117,7 +117,7 @@ def test_normalizacao_preserva_o_valor_do_timestamp():
     assert dt_aware.tzinfo == timezone.utc
 
 # ---------------------------------------------------------------------------
-# Testes de URL por tipo de demonstração (DRE, BPA, BPP, DFC, DVA, DMPL)
+# Testes de URL por tipo de demonstração (DRE, BPA, BPP, DFC, DVA, DRA, DMPL)
 # ---------------------------------------------------------------------------
 # A CVM disponibiliza um único ZIP por ano contendo todas as demonstrações.
 # get_url_arquivo_cvm(ano, tipo) constrói a URL incluindo o identificador
@@ -192,6 +192,20 @@ def test_url_dva_contem_identificador_do_tipo():
 
 def test_url_dva_varia_entre_anos():
     assert config.get_url_arquivo_cvm(2020, "dva") != config.get_url_arquivo_cvm(2021, "dva")
+
+
+def test_url_dra_e_string_nao_vazia():
+    url = config.get_url_arquivo_cvm(2023, "dra")
+    assert isinstance(url, str) and url
+
+
+def test_url_dra_contem_identificador_do_tipo():
+    url = config.get_url_arquivo_cvm(2023, "dra")
+    assert "DRA" in url
+
+
+def test_url_dra_varia_entre_anos():
+    assert config.get_url_arquivo_cvm(2020, "dra") != config.get_url_arquivo_cvm(2021, "dra")
 
 
 def test_url_dmpl_e_string_nao_vazia():
