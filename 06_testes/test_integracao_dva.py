@@ -1,14 +1,20 @@
 # Databricks notebook source
+# DBTITLE 1,DOCUMENTACAO
+# MAGIC %md
 # MAGIC # Teste de Integração E2E - Pipeline DVA (Bronze → Silver)
-# MAGIC 
+# MAGIC
 # MAGIC **Propósito**: Validar execução ponta a ponta do pipeline DVA
 # MAGIC **Escopo**: Bronze ingestão + Silver transformação + Validações de qualidade
 # MAGIC **Dados**: Ano 2021 (volume mínimo, execução rápida)
 # MAGIC **Ambientes**: Schemas isolados via AMBIENTE (produção vs teste)
 # MAGIC **Particularidade DVA**: Hierarquia de contas sem raiz de nível 1 (níveis 2 a 5); duplicatas divergentes intra-versão são sinalizadas em WARN pela Silver (guardrail `duplicatas_divergentes_intra_versao`), sem bloquear a gravação
+
 # COMMAND ----------
-%run ../05_apoio/config_parametros
+
+# MAGIC %run ../05_apoio/config_parametros
+
 # COMMAND ----------
+
 # IMPORTS
 from pyspark.sql import SparkSession, Window
 from pyspark.sql.functions import row_number, col
@@ -25,7 +31,9 @@ print(f"   Bronze: {SCHEMA_BRONZE}")
 print(f"   Silver: {SCHEMA_SILVER}")
 print(f"   Apoio: {SCHEMA_APOIO}")
 print(f"   Ambiente: '{AMBIENTE}'")
+
 # COMMAND ----------
+
 # ============================================================================
 # VALIDAÇÃO 1: Tabela Bronze existe e tem dados
 # ============================================================================
@@ -60,7 +68,9 @@ except Exception as e:
                       "valor_obtido": "exceção",
                       "mensagem": traceback.format_exc()})
     print(f"   ❌ ERRO: {e}")
+
 # COMMAND ----------
+
 # ============================================================================
 # VALIDAÇÃO 2: Tabela Silver existe e tem dados
 # ============================================================================
@@ -95,7 +105,9 @@ except Exception as e:
                       "valor_obtido": "exceção",
                       "mensagem": traceback.format_exc()})
     print(f"   ❌ ERRO: {e}")
+
 # COMMAND ----------
+
 # ============================================================================
 # VALIDAÇÃO 3: Bronze - duplicatas = Silver (sem perda não explicada)
 # ============================================================================
@@ -153,7 +165,9 @@ except Exception as e:
                       "valor_obtido": "exceção",
                       "mensagem": traceback.format_exc()})
     print(f"   ❌ ERRO: {e}")
+
 # COMMAND ----------
+
 # ============================================================================
 # VALIDAÇÃO 4: PKs únicas (CNPJ_CIA + DT_REFER + CD_CONTA + ORDEM_EXERC)
 # ============================================================================
@@ -196,7 +210,9 @@ except Exception as e:
                       "valor_obtido": "exceção",
                       "mensagem": traceback.format_exc()})
     print(f"   ❌ ERRO: {e}")
+
 # COMMAND ----------
+
 # ============================================================================
 # VALIDAÇÃO 5: Colunas de metadados populadas (Bronze)
 # ============================================================================
@@ -237,7 +253,9 @@ except Exception as e:
                       "valor_obtido": "exceção",
                       "mensagem": traceback.format_exc()})
     print(f"   ❌ ERRO: {e}")
+
 # COMMAND ----------
+
 # ============================================================================
 # RESUMO DOS TESTES
 # ============================================================================
