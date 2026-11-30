@@ -1,5 +1,5 @@
 # Job CVM - Pipeline Completo Semanal
-# Bronze -> Silver para DRE, BPA, BPP, DFC, DVA em cinco trilhos paralelos.
+# Bronze -> Silver para DRE, BPA, BPP, DFC, DVA, DRA em seis trilhos paralelos.
 # Sem orquestrador e sem download (assumido ja feito pelo job diario).
 
 resources:
@@ -153,6 +153,32 @@ resources:
             - task_key: bronze_dva
           notebook_task:
             notebook_path: ../../02_silver/205_cvm_dfp_dva.py
+            base_parameters:
+              AMBIENTE: ${bundle.target}
+              JOB_ID: "{{job.id}}"
+              RUN_ID: "{{job.run_id}}"
+              TASK_KEY: "{{task.name}}"
+              JOB_NAME: "{{job.name}}"
+              TRIGGER_TYPE: "{{job.trigger.type}}"
+
+        - task_key: bronze_dra
+          depends_on:
+            - task_key: ddl_create_tables
+          notebook_task:
+            notebook_path: ../../01_bronze/106_cvm_dfp_dra.py
+            base_parameters:
+              AMBIENTE: ${bundle.target}
+              JOB_ID: "{{job.id}}"
+              RUN_ID: "{{job.run_id}}"
+              TASK_KEY: "{{task.name}}"
+              JOB_NAME: "{{job.name}}"
+              TRIGGER_TYPE: "{{job.trigger.type}}"
+
+        - task_key: silver_dra
+          depends_on:
+            - task_key: bronze_dra
+          notebook_task:
+            notebook_path: ../../02_silver/206_cvm_dfp_dra.py
             base_parameters:
               AMBIENTE: ${bundle.target}
               JOB_ID: "{{job.id}}"
