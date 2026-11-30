@@ -25,7 +25,7 @@ Bronze usa estratégia **APPEND-ONLY**. Guardrails garantem que apenas dados vá
 | **Schema inválido** | Colunas essenciais faltando | PARA (Bronze preservada) | Via `validar_e_projetar_schema()` - valida presença de colunas críticas definidas em `config_parametros.py` |
 | **Reconciliação de contagem** | `count_tabela != count_gravar` | PARA (Bronze preservada) | Verifica que contagem gravada na tabela Delta equivale à contagem do DataFrame gravado |
 
-> **Status (02/10/2026)**: Os três guardrails Bronze estão **implementados** nos notebooks 101 (DRE), 102 (BPA) e 103 (BPP). Verificação feita pela leitura integral do código de cada notebook.
+> **Status (30/11/2026)**: Os três guardrails Bronze estão **implementados** nos notebooks 101-106 (DRE, BPA, BPP, DFC, DVA, DRA). Na DFC (104), o guardrail de arquivo vazio só PARA quando **ambas** as variantes MD+MI estão vazias (anos parciais). Verificação feita pela leitura integral do código de cada notebook.
 
 ### Fluxo de Erro
 
@@ -63,6 +63,9 @@ for ano in ANOS_PROCESSAR:
 * **101_cvm_dfp_dre** (célula 6 - ORQUESTRAÇÃO RESILIENTE) - DRE
 * **102_cvm_dfp_bpa** (célula 6 - ORQUESTRAÇÃO RESILIENTE) - BPA
 * **103_cvm_dfp_bpp** (células 7-8 e 11 - EXTRAÇÃO, TRANSFORMAÇÃO e ORQUESTRAÇÃO) - BPP
+* **104_cvm_dfp_dfc** - DFC (união MD+MI; guardrail arquivo vazio adaptado)
+* **105_cvm_dfp_dva** - DVA
+* **106_cvm_dfp_dra** - DRA
 
 ### Função de Validação
 
@@ -167,6 +170,7 @@ Silver usa **REPLACE WHERE** (substituição atômica por período). Guardrail g
 | --- | --- | --- | --- |
 | **Bronze vazia** | `count_bronze == 0` | SKIP (Silver preservada) | Evita DELETE de Silver quando Bronze não tem dados para o ano |
 | **Unicidade da chave de negócio** | Duplicatas após Window Function em `groupBy(chave).count() > 1` | PARA (Silver preservada) | Garante que cada combinação da chave aparece 1x após deduplicação |
+| **Duplicatas divergentes intra-submissão** | Mesma chave + mesma `_versao_ingestao` + mesma `VERSAO` com `countDistinct(VL_CONTA) > 1` | **205 (DVA): WARN** (grava sinalizado — 32 chaves com cópias divergentes confirmadas na fonte)<br>**206 (DRA): PARA** (decisão EDA_006, 30/11/2026 — fotografia do dado não é lei da fonte) | Cópia divergente DENTRO da mesma submissão é anomalia. Divergência ENTRE submissões (`VERSAO` diferente) é legítima — é a retificação da empresa |
 
 ### Fluxo
 
@@ -201,13 +205,13 @@ A chave de negócio da Silver é composta por **4 colunas**:
 
 Esta chave é usada em três pontos, sempre alinhada:
 
-1. **Window Function** (filtro de versão): `PARTITION BY (CNPJ_CIA, DT_REFER, CD_CONTA, ORDEM_EXERC) ORDER BY _versao_ingestao DESC` -> `row_number() == 1`
+1. **Window Function** (filtro de versão): `PARTITION BY (CNPJ_CIA, DT_REFER, CD_CONTA, ORDEM_EXERC) ORDER BY _versao_ingestao DESC` -> `row_number() == 1`. Na 206 (DRA), desempate em cascata: `ORDER BY _versao_ingestao DESC, VERSAO DESC` — a submissão CVM mais alta (retificação) sobrevive
 2. **Guardrail de unicidade**: `groupBy(chave).count().filter("count > 1")` -> se > 0, PARA
 3. **Teste de integração** (VALIDACAO 4): verifica `groupBy(chave).count()` na Silver finalizada
 
 #### Por que VERSAO e GRUPO_DFP não estão na chave
 
-**VERSAO** — A CVM publica demonstrações em versões. A Bronze preserva todas (APPEND-ONLY). A Silver seleciona apenas a **versão mais recente** via `ORDER BY _versao_ingestao DESC, row_number() == 1`. Incluir `VERSAO` na chave de unicidade significaria manter múltiplas versões do mesmo registro, contradizendo o propósito da Silver de ter um único registro por chave de negócio.
+**VERSAO** — A CVM publica demonstrações em submissões. A Bronze preserva todas (APPEND-ONLY). A Silver seleciona apenas a **submissão mais recente**. Na 206 (DRA), o desempate é explícito em cascata (`_versao_ingestao DESC, VERSAO DESC` — decisão EDA_006, 30/11/2026): entre relatório original e retificado, sobrevive o retificado. Nas silvers 201-205, o desempate entre submissões internas é ainda arbitrário (colapso pelo `_versao_ingestao` apenas) — correção retroativa registrada como frente separada. Incluir `VERSAO` na chave de unicidade significaria manter múltiplas submissões do mesmo registro, contradizendo o propósito da Silver de ter um único registro por chave de negócio.
 
 **GRUPO_DFP** — Cada notebook Silver processa um tipo de demonstração específico a partir de uma tabela Bronze dedicada (DRE -> `101_dre_dfp`, BPA -> `102_bpa_dfp`, BPP -> `103_bpp_dfp`). A separação por `GRUPO_DFP` já é garantida pela divisão de tabelas; a coluna é preservada na Silver para rastreabilidade, mas não participa da deduplicação.
 
@@ -216,12 +220,16 @@ Esta chave é usada em três pontos, sempre alinhada:
 * **201_cvm_dfp_dre** (célula 5) - DRE Silver
 * **202_cvm_dfp_bpa** (célula 5) - BPA Silver
 * **203_cvm_dfp_bpp** (célula 5) - BPP Silver
+* **204_cvm_dfp_dfc** - DFC Silver
+* **205_cvm_dfp_dva** - DVA Silver (divergência intra-submissão em WARN)
+* **206_cvm_dfp_dra** - DRA Silver (desempate VERSAO em cascata; divergência intra-submissão em FAIL)
 
 ### Testes que Validam
 
 * **test_integracao_dre** (VALIDACAO 4) - PKs únicas em 4 colunas
 * **test_integracao_bpa** (VALIDACAO 4) - PKs únicas em 4 colunas
 * **test_integracao_bpp** (VALIDACAO 4) - PKs únicas em 4 colunas
+* **test_integracao_dfc** / **test_integracao_dva** / **test_integracao_dra** - mesma estrutura, com o mesmo desempate da silver correspondente na VALIDACAO 3
 
 ---
 

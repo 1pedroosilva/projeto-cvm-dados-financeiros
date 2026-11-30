@@ -1,6 +1,6 @@
 # Estado Atual do Projeto CVM
 
-> **Última atualização:** 28/09/2026 (Passo 2: observabilidade end-to-end)  
+> **Última atualização:** 30/11/2026 (Frente DRA concluída: bronze 106 → EDA_006 → silver 206)  
 > **Retrato do pipeline hoje — sem histórico, sem justificativas.**
 
 ---
@@ -10,11 +10,15 @@
 | Job | Target | ID | Schedule | Pause | Notebooks Executados |
 |-----|--------|-----|----------|-------|---------------------|
 | **CVM - Verificação Diária Landing Zone** | dev | 348419458655416 | Diário 06:00 BRT | UNPAUSED | `05_apoio/004_verificacao_diaria_landing.py` |
-| **CVM - Pipeline Completo Semanal** | dev | 890867014997453 | Segunda 07:00 BRT | UNPAUSED | `05_apoio/001_ddl_create_tables.py`<br>`01_bronze/101_cvm_dfp_dre.py`<br>`01_bronze/102_cvm_dfp_bpa.py`<br>`01_bronze/103_cvm_dfp_bpp.py`<br>`02_silver/201_cvm_dfp_dre.py`<br>`02_silver/202_cvm_dfp_bpa.py`<br>`02_silver/203_cvm_dfp_bpp.py` |
-| **[test] Testes de Integração - Pipeline CVM** | dev | 987359705402401 | Manual (GitHub Actions) | — | `05_apoio/001_ddl_create_tables.py`<br>`01_bronze/101_cvm_dfp_dre.py`<br>`02_silver/201_cvm_dfp_dre.py`<br>`06_testes/test_integracao_dre.py`<br>`01_bronze/102_cvm_dfp_bpa.py`<br>`02_silver/202_cvm_dfp_bpa.py`<br>`06_testes/test_integracao_bpa.py`<br>`01_bronze/103_cvm_dfp_bpp.py`<br>`02_silver/203_cvm_dfp_bpp.py`<br>`06_testes/test_integracao_bpp.py` |
+| **CVM - Pipeline Completo Semanal** | dev | 890867014997453 | Segunda 07:00 BRT | UNPAUSED | `05_apoio/001_ddl_create_tables.py`<br>`01_bronze/101..106_cvm_dfp_*.py`<br>`02_silver/201..206_cvm_dfp_*.py` |
+| **[dev] Testes de Integração - Pipeline CVM** | dev | 987359705402401 | Manual (GitHub Actions) | — | `001_ddl` + 6 trilhos bronze→silver→validação (DRE, BPA, BPP, DFC, DVA, DRA), `ANOS_OVERRIDE=2021` |
+| **CVM - Transposição System Lakeflow** | dev | 811997971178175 | Diário 07:00 BRT | UNPAUSED | `05_apoio/001_ddl_create_tables.py`<br>`05_apoio/005_transposicao_system.py` |
 | **CVM - Verificação Diária Landing Zone** | test | 770519249168919 | Diário 06:00 BRT | **PAUSED** | `05_apoio/004_verificacao_diaria_landing.py` |
-| **CVM - Pipeline Completo Semanal** | test | 684250943587739 | Segunda 07:00 BRT | **PAUSED** | `05_apoio/001_ddl_create_tables.py`<br>`01_bronze/101_cvm_dfp_dre.py`<br>`01_bronze/102_cvm_dfp_bpa.py`<br>`01_bronze/103_cvm_dfp_bpp.py`<br>`02_silver/201_cvm_dfp_dre.py`<br>`02_silver/202_cvm_dfp_bpa.py`<br>`02_silver/203_cvm_dfp_bpp.py` |
-| **[test] Testes de Integração - Pipeline CVM** | test | 474378723473259 | Manual (GitHub Actions) | — | `05_apoio/001_ddl_create_tables.py`<br>`01_bronze/101_cvm_dfp_dre.py`<br>`02_silver/201_cvm_dfp_dre.py`<br>`06_testes/test_integracao_dre.py`<br>`01_bronze/102_cvm_dfp_bpa.py`<br>`02_silver/202_cvm_dfp_bpa.py`<br>`06_testes/test_integracao_bpa.py`<br>`01_bronze/103_cvm_dfp_bpp.py`<br>`02_silver/203_cvm_dfp_bpp.py`<br>`06_testes/test_integracao_bpp.py` |
+| **CVM - Pipeline Completo Semanal** | test | 684250943587739 | Segunda 07:00 BRT | **PAUSED** | (mesma estrutura do dev) |
+| **[test] Testes de Integração - Pipeline CVM** | test | 474378723473259 | Manual (GitHub Actions) | — | (mesma estrutura do dev) |
+| **CVM - Transposição System Lakeflow** | test | 472054370560393 | Diário 07:00 BRT | **PAUSED** | (mesma estrutura do dev) |
+
+> ⚠️ **Deploy pendente (30/11):** o `job_pipeline_semanal.yml` já define 13 tasks (6 trilhos bronze→silver, incl. DVA e DRA), mas o job deployado em dev ainda tem 9 (DVA/DRA fora). O próximo `bundle deploy` sincroniza.
 
 ---
 
@@ -27,14 +31,24 @@
 | Bronze | `101_cvm_dfp_dre.py` | Ingestão DRE |
 | Bronze | `102_cvm_dfp_bpa.py` | Ingestão BPA |
 | Bronze | `103_cvm_dfp_bpp.py` | Ingestão BPP |
+| Bronze | `104_cvm_dfp_dfc.py` | Ingestão DFC (união MD+MI) |
+| Bronze | `105_cvm_dfp_dva.py` | Ingestão DVA |
+| Bronze | `106_cvm_dfp_dra.py` | Ingestão DRA |
 | Silver | `201_cvm_dfp_dre.py` | Transformação DRE |
 | Silver | `202_cvm_dfp_bpa.py` | Transformação BPA |
 | Silver | `203_cvm_dfp_bpp.py` | Transformação BPP |
+| Silver | `204_cvm_dfp_dfc.py` | Transformação DFC |
+| Silver | `205_cvm_dfp_dva.py` | Transformação DVA |
+| Silver | `206_cvm_dfp_dra.py` | Transformação DRA (dedup com desempate VERSAO) |
 | Apoio | `001_ddl_create_tables.py` | DDL unificado (schemas + tabelas) |
 | Apoio | `004_verificacao_diaria_landing.py` | Download incremental CVM (HEAD + Last-Modified) |
+| Apoio | `005_transposicao_system.py` | Transposição system.lakeflow → UC (MERGE diário) |
 | Testes | `test_integracao_dre.py` | Validação E2E DRE Bronze→Silver |
 | Testes | `test_integracao_bpa.py` | Validação E2E BPA Bronze→Silver |
 | Testes | `test_integracao_bpp.py` | Validação E2E BPP Bronze→Silver |
+| Testes | `test_integracao_dfc.py` | Validação E2E DFC Bronze→Silver |
+| Testes | `test_integracao_dva.py` | Validação E2E DVA Bronze→Silver |
+| Testes | `test_integracao_dra.py` | Validação E2E DRA Bronze→Silver |
 
 ---
 
@@ -45,6 +59,9 @@
 | Apoio | `099_ddl_table_comments.py` | Adicionar COMMENT ON TABLE/COLUMN no catálogo UC |
 | Exploração | `EDA_002_analise_bpa_silver.py` | Análise exploratória BPA |
 | Exploração | `EDA_003_analise_bpp_silver.py` | Análise exploratória BPP |
+| Exploração | `EDA_004_analise_dfc_silver.py` | Análise exploratória DFC |
+| Exploração | `EDA_005_analise_dva_bronze.py` | EDA DVA bronze (convenção: bronze → EDA → silver) |
+| Exploração | `EDA_006_analise_dra_bronze.ipynb` | EDA DRA bronze (descoberta do padrão VERSAO sistêmico) |
 
 ---
 
@@ -83,17 +100,26 @@
 
 | Camada | Tabela | Descrição |
 |--------|--------|-----------|
-| Bronze | `101_dre_dfp` | Demonstração de Resultado (raw) |
-| Bronze | `102_bpa_dfp` | Balanço Patrimonial Ativo (raw) |
-| Bronze | `103_bpp_dfp` | Balanço Patrimonial Passivo (raw) |
+| Bronze | `101_dre_dfp` | DRE (raw) |
+| Bronze | `102_bpa_dfp` | BPA (raw) |
+| Bronze | `103_bpp_dfp` | BPP (raw) |
+| Bronze | `104_dfc_dfp` | DFC MD+MI (raw) |
+| Bronze | `105_dva_dfp` | DVA (raw) |
+| Bronze | `106_dra_dfp` | DRA (raw) |
 | Silver | `201_dre_dfp` | DRE estruturado + hierarquia |
 | Silver | `202_bpa_dfp` | BPA estruturado + hierarquia |
 | Silver | `203_bpp_dfp` | BPP estruturado + hierarquia |
+| Silver | `204_dfc_dfp` | DFC estruturado + METODO_DFC |
+| Silver | `205_dva_dfp` | DVA estruturado + hierarquia |
+| Silver | `206_dra_dfp` | DRA estruturado + hierarquia (desempate VERSAO) |
 | Apoio | `controle_ingestao` | Registro de processamento (ano, status, timestamp) |
 | Apoio | `observabilidade_jobs` | Rastreia runs de jobs (MERGE idempotente) |
 | Apoio | `observabilidade_execucoes` | Métricas de execução por task/ano |
 | Apoio | `observabilidade_guardrails` | Resultados de guardrails |
+| Apoio | `observabilidade_runs` | Espelho UC de system.lakeflow.job_run_timeline (MERGE diário) |
+| Apoio | `observabilidade_tasks` | Espelho UC de system.lakeflow.job_task_run_timeline (MERGE diário) |
 | Apoio | `jobs_metadata` | Lookup: job_id → (job_name, ambiente) |
+| Apoio | `base_unificada` (view) | JOIN observabilidade_execucoes + observabilidade_runs |
 
 ### Volume
 
@@ -108,6 +134,7 @@
 |----------|---------|--------|
 | `.github/workflows/ci.yml` | Push/PR no `main` | Ruff lint + pytest (funções puras) |
 | `.github/workflows/testes_integracao.yml` | Manual (workflow_dispatch) | Deploy bundle → Run job teste → Validação E2E |
+| `.github/workflows/codeql.yml` | Push/PR + semanal | Code scanning Python |
 
 ---
 

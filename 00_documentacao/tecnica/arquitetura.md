@@ -129,6 +129,7 @@ O projeto segue a arquitetura medalhão, um padrão consolidado em lakehouse que
 * `103_cvm_dfp_bpp.py` → Tabela `{SCHEMA_BRONZE}.103_bpp_dfp`
 * `104_cvm_dfp_dfc.py` → Tabela `{SCHEMA_BRONZE}.104_dfc_dfp`
 * `105_cvm_dfp_dva.py` → Tabela `{SCHEMA_BRONZE}.105_dva_dfp`
+* `106_cvm_dfp_dra.py` → Tabela `{SCHEMA_BRONZE}.106_dra_dfp`
 
 **Pipeline**:
 1. **Leitura** do ZIP na Landing Zone
@@ -177,12 +178,14 @@ O projeto segue a arquitetura medalhão, um padrão consolidado em lakehouse que
 * `203_cvm_dfp_bpp.py` → Tabela `{SCHEMA_SILVER}.203_bpp_dfp`
 * `204_cvm_dfp_dfc.py` → Tabela `{SCHEMA_SILVER}.204_dfc_dfp`
 * `205_cvm_dfp_dva.py` → Tabela `{SCHEMA_SILVER}.205_dva_dfp`
+* `206_cvm_dfp_dra.py` → Tabela `{SCHEMA_SILVER}.206_dra_dfp`
 
 **Pipeline**:
-1. **Leitura da Bronze com Window Function** (filtro de versão mais recente via `_versao_ingestao`)
+1. **Leitura da Bronze com Window Function** (filtro de submissão mais recente)
    ```python
    df_bronze = spark.table("{SCHEMA_BRONZE}.101_dre_dfp").filter(year(col("DT_REFER")) == ano)
    ```
+   Desempate padrão: `_versao_ingestao DESC`. Na 206 (DRA), cascata `_versao_ingestao DESC, VERSAO DESC` — a `VERSAO` interna da CVM numera retificações acumuladas no arquivo (padrão sistêmico das 6 fontes DFP, descoberto no EDA_006); a submissão mais alta (retificada) sobrevive.
 2. **Transformações**:
    - Conversão de tipos (`DT_REFER` → date, `VL_CONTA` → double)
    - Normalização de escala monetária (`VL_CONTA` × 1000 quando `ESCALA_MOEDA = "MIL"`)

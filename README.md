@@ -16,6 +16,7 @@ O projeto processa demonstrações financeiras padronizadas (DFP) da CVM:
 * **BPP** (Balanço Patrimonial Passivo) — passivos e patrimônio líquido
 * **DFC** (Demonstração do Fluxo de Caixa) — geração e aplicação de caixa, métodos direto e indireto
 * **DVA** (Demonstração do Valor Adicionado) — riqueza criada e distribuída
+* **DRA** (Demonstração do Resultado Abrangente) — resultado ampliado pelos outros resultados abrangentes
 
 Os dados são extraídos do [Portal de Dados Abertos da CVM](https://dados.cvm.gov.br/), processados em camadas (bronze → silver) e armazenados em Unity Catalog para análise.
 
@@ -29,15 +30,15 @@ Os dados são extraídos do [Portal de Dados Abertos da CVM](https://dados.cvm.g
 ```
 
 **Bronze** (`01_bronze/`): Preservação dos dados brutos da fonte
-* 5 notebooks: `101_cvm_dfp_dre`, `102_cvm_dfp_bpa`, `103_cvm_dfp_bpp`, `104_cvm_dfp_dfc`, `105_cvm_dfp_dva`
-* Tabelas: `{SCHEMA_BRONZE}.101_dre_dfp`, `102_bpa_dfp`, `103_bpp_dfp`, `104_dfc_dfp`, `105_dva_dfp` (via config_parametros)
+* 6 notebooks: `101_cvm_dfp_dre`, `102_cvm_dfp_bpa`, `103_cvm_dfp_bpp`, `104_cvm_dfp_dfc`, `105_cvm_dfp_dva`, `106_cvm_dfp_dra`
+* Tabelas: `{SCHEMA_BRONZE}.101_dre_dfp`, `102_bpa_dfp`, `103_bpp_dfp`, `104_dfc_dfp`, `105_dva_dfp`, `106_dra_dfp` (via config_parametros)
 * Estratégia: APPEND-ONLY (histórico completo, idempotente)
 * Guardrails: arquivo vazio, schema inválido
 
 **Silver** (`02_silver/`): Dados limpos, tipados e enriquecidos
-* 5 notebooks: `201_cvm_dfp_dre`, `202_cvm_dfp_bpa`, `203_cvm_dfp_bpp`, `204_cvm_dfp_dfc`, `205_cvm_dfp_dva`
-* Tabelas: `{SCHEMA_SILVER}.201_dre_dfp`, `202_bpa_dfp`, `203_bpp_dfp`, `204_dfc_dfp`, `205_dva_dfp` (via config_parametros)
-* Transformações: conversão de tipos, normalização de escala monetária, filtro de duplicatas, colunas derivadas (ANO, TRIMESTRE, MES)
+* 6 notebooks: `201_cvm_dfp_dre`, `202_cvm_dfp_bpa`, `203_cvm_dfp_bpp`, `204_cvm_dfp_dfc`, `205_cvm_dfp_dva`, `206_cvm_dfp_dra`
+* Tabelas: `{SCHEMA_SILVER}.201_dre_dfp`, `202_bpa_dfp`, `203_bpp_dfp`, `204_dfc_dfp`, `205_dva_dfp`, `206_dra_dfp` (via config_parametros)
+* Transformações: conversão de tipos, normalização de escala monetária, deduplicação por chave de negócio (com desempate por versão — na 206, em cascata `_versao_ingestao` + `VERSAO` da CVM), colunas derivadas (ANO, TRIMESTRE, MES, hierarquia de contas)
 * Estratégia: REPLACE WHERE (substituição atômica por período)
 * Guardrails: bronze vazia para o ano
 
@@ -69,13 +70,15 @@ projeto-cvm-dados-financeiros/
 │   ├── 102_cvm_dfp_bpa.py                          # BPA consolidado → bronze
 │   ├── 103_cvm_dfp_bpp.py                          # BPP consolidado → bronze
 │   ├── 104_cvm_dfp_dfc.py                          # DFC (união MD+MI) → bronze
-│   └── 105_cvm_dfp_dva.py                          # DVA consolidada → bronze
+│   ├── 105_cvm_dfp_dva.py                          # DVA consolidada → bronze
+│   └── 106_cvm_dfp_dra.py                          # DRA consolidada → bronze
 ├── 02_silver/
 │   ├── 201_cvm_dfp_dre.py                          # Bronze DRE → silver (limpo, tipado)
 │   ├── 202_cvm_dfp_bpa.py                          # Bronze BPA → silver (limpo, tipado)
 │   ├── 203_cvm_dfp_bpp.py                          # Bronze BPP → silver (limpo, tipado)
 │   ├── 204_cvm_dfp_dfc.py                          # Bronze DFC → silver (limpo, tipado)
-│   └── 205_cvm_dfp_dva.py                          # Bronze DVA → silver (limpo, tipado)
+│   ├── 205_cvm_dfp_dva.py                          # Bronze DVA → silver (limpo, tipado)
+│   └── 206_cvm_dfp_dra.py                          # Bronze DRA → silver (limpo, tipado)
 ├── 03_gold/
 │   └── README.md                                   # Descrição da camada planejada
 ├── 04_exploracao/
@@ -83,7 +86,8 @@ projeto-cvm-dados-financeiros/
 │   ├── EDA_002_analise_bpa_silver.py               # EDA BPA silver
 │   ├── EDA_003_analise_bpp_silver.py               # EDA BPP silver
 │   ├── EDA_004_analise_dfc_silver.py               # EDA DFC silver
-│   └── EDA_005_analise_dva_bronze.py               # EDA DVA bronze
+│   ├── EDA_005_analise_dva_bronze.py               # EDA DVA bronze
+│   └── EDA_006_analise_dra_bronze.ipynb            # EDA DRA bronze (descoberta VERSAO)
 ├── 05_apoio/
 │   ├── 001_ddl_create_tables.py                    # Criação de schemas e tabelas UC
 │   ├── 004_verificacao_diaria_landing.py           # Verificação da landing zone
@@ -96,7 +100,9 @@ projeto-cvm-dados-financeiros/
 │   ├── test_integracao_bpa.py                      # Validação E2E BPA Bronze→Silver
 │   ├── test_integracao_bpp.py                      # Validação E2E BPP Bronze→Silver
 │   ├── test_integracao_dre.py                      # Validação E2E DRE Bronze→Silver
-│   └── test_integracao_dfc.py                      # Validação E2E DFC Bronze→Silver
+│   ├── test_integracao_dfc.py                      # Validação E2E DFC Bronze→Silver
+│   ├── test_integracao_dva.py                      # Validação E2E DVA Bronze→Silver
+│   └── test_integracao_dra.py                      # Validação E2E DRA Bronze→Silver
 ├── assets/
 │   └── painel_obs_cvm.gif                          # GIF do painel de observabilidade
 ├── resources/

@@ -109,6 +109,22 @@ A **DVA** demonstra a riqueza criada pela companhia no exercício (receitas meno
 * **Duplicatas da fonte**: cópias exatas em massa (o padrão do projeto resolve); 32 chaves com cópias divergentes dentro da mesma versão (padrão: duas cópias com o valor real e uma zerada) — o guardrail `duplicatas_divergentes_intra_versao` da silver 205 sinaliza WARN, sem bloquear
 * **Escala monetária mista**: 98% dos registros em `MIL` — a silver normaliza para reais
 
+## Demonstração do Resultado Abrangente (DRA)
+
+### O que é a DRA?
+
+A **DRA** amplia o resultado do período com os **outros resultados abrangentes** — aqueles que não transitam pelo resultado (reavaliações de ativos, eficácia de hedge, conversão de demonstrações de investidas no exterior) — até chegar ao resultado abrangente total.
+
+**Neste projeto**: só a DRA consolidada (`DRA_con`), com cobertura idêntica à DRE em todos os anos (cross-check EDA_006).
+
+### Regras (validadas no EDA_006 — 34.272 registros, 539 empresas, 2021-2026)
+
+* **Hierarquia sem raiz de nível 1**: contas de nível 2 a 4 (bloco `4.xx`) — derivação padrão funciona sem adaptação; `CD_CONTA_PAI` NULL no nível 2
+* **Valores negativos legítimos**: 27,4% dos registros (deduções e ajustes abrangentes)
+* **Duplicatas da fonte**: 283 chaves duplicadas, todas cópias exatas (zero divergentes) — o guardrail `duplicatas_divergentes_intra_versao` da silver 206 **PARA** se um dia vier diferente (fotografia do dado não é lei da fonte)
+* **Escala monetária mista**: 98,5% em `MIL` — a silver normaliza para reais
+* **Desempate de retificações**: a silver 206 é a primeira a desempatar por `VERSAO` da CVM (cascata com `_versao_ingestao`) — ver "Reapresentação" abaixo
+
 ## Estrutura dos Dados Fonte (CVM)
 
 ### Formato de Entrega
@@ -118,6 +134,7 @@ A **DVA** demonstra a riqueza criada pela companhia no exercício (receitas meno
 * **Arquivo DRE Consolidada**: `dfp_cia_aberta_DRE_con_{ANO}.csv`
 * **Arquivos DFC Consolidada**: `dfp_cia_aberta_DFC_MD_con_{ANO}.csv` e `dfp_cia_aberta_DFC_MI_con_{ANO}.csv`
 * **Arquivo DVA Consolidada**: `dfp_cia_aberta_DVA_con_{ANO}.csv`
+* **Arquivo DRA Consolidada**: `dfp_cia_aberta_DRA_con_{ANO}.csv`
 * **Encoding**: ISO-8859-1 (Latin-1)
 * **Separador**: `;` (ponto e vírgula)
 
@@ -143,7 +160,7 @@ A **DVA** demonstra a riqueza criada pela companhia no exercício (receitas meno
 * `ST_CONTA_FIXA`: Indica se a conta é fixa na estrutura da DRE
 
 **Metadados**:
-* `VERSAO`: Versão do documento (uma empresa pode reapresentar demonstrações corrigidas)
+* `VERSAO`: Número da submissão do documento (1 = original; 2+ = retificações acumuladas no próprio arquivo). Padrão sistêmico das 6 fontes DFP, sincronizado por pacote: até 5 submissões por empresa/ano (5/5/5/4/3/1 em 2021-2026 — EDA_006)
 * `GRUPO_DFP`: Tipo de demonstração (DF Consolidada - Demonstração do Resultado)
 * `MOEDA`: Moeda dos valores (geralmente REAL)
 * `ESCALA_MOEDA`: Escala monetária (MIL = milhares de reais, UNIDADE = reais)
@@ -182,7 +199,7 @@ Empresas podem **reapresentar** demonstrações financeiras corrigidas quando:
 * Mudanças em normas contábeis
 * Reclassificações
 
-**Campo VERSAO**: Identifica qual versão do documento (sempre usar a versão mais recente)
+**Campo VERSAO**: Numera as submissões (1 = original, 2+ = retificações). Duas camadas de versionamento coexistem no pipeline: `_versao_ingestao` (interna — reingestões do pacote) e `VERSAO` (CVM — retificações da empresa). A silver 206 desempata em cascata (`_versao_ingestao DESC, VERSAO DESC`): entre original e retificado, sobrevive o **retificado**. As silvers 201-205 ainda colapsam arbitrariamente entre submissões internas — correção retroativa pendente (frente separada, mais impactada: BPP, até 244.656 registros retificados/ano).
 
 ## Hierarquia de Contas
 

@@ -17,6 +17,42 @@ Registro cronológico de decisões arquiteturais e aprendizados técnicos do pro
 
 ---
 
+## 29-30/11/2026 - Ampliação de Escopo: DRA (Demonstração do Resultado Abrangente)
+
+### Contexto
+Sexta frente (última antes da DMPL). EDA_006 sobre a bronze 106, seguindo a convenção confirmada na DVA: EDA entre bronze e silver.
+
+### Decisões
+* **Desempate VERSAO em cascata no dedup (`_versao_ingestao DESC, VERSAO DESC`)** -> EDA_006 descobriu que a VERSAO interna da CVM numera retificações acumuladas no próprio arquivo (padrão sistêmico das 6 fontes DFP, sincronizado por pacote — até 5 submissões/empresa/ano). Sem desempate, a silver escolheria arbitrariamente entre relatório original e retificado
+* **Guardrail de divergência intra-submissão com FAIL (vs WARN na 205)** -> fotografia do dado (283 chaves duplicadas, todas cópias exatas) não é lei da fonte; agrupado por chave + `_versao_ingestao` + VERSAO para não falsear FAIL em retificações legítimas (divergência ENTRE submissões é a retificação em si)
+* **`deduplicar_por_versao` aceita lista de critérios** -> extensão retrocompatível (201-205 continuam passando string, comportamento idêntico)
+
+### Implementado
+* Bronze 106 (34.272 registros, 6/6 anos), EDA_006 (34.272 × 539 empresas × 43 contas), silver 206 (33.925 registros: 333 cópias exatas + ~14 retificações colapsadas), `test_integracao_dra` + tasks no job de testes, comentários UC (099), DDL 206, config com `dra_silver` (12ª fonte — evita o bug de fallback que a DVA teve)
+
+### Key Insight
+A distinção `_versao_ingestao` (interna, tratada desde a 201) × VERSAO (CVM, nunca tratada) era invisível porque os EDAs 001-005 nunca analisaram a coluna da CVM. O comparativo do EDA_006 mostrou 5/5/5/4/3/1 versões idênticas nas 6 bronzes: as silvers 201-205 colapsam arbitrariamente entre submissões internas — correção retroativa registrada como frente separada (mais impactada: BPP, até 244.656 registros retificados/ano).
+
+---
+
+## 29/11/2026 - Ampliação de Escopo: DVA (Demonstração do Valor Adicionado)
+
+### Contexto
+Quinto demonstrativo em escopo (sequência acordada: DFC → DVA/DRA → DMPL). Convenção de EDA confirmada nesta frente: para fonte nova, o EDA nasce entre bronze e silver, sobre a bronze.
+
+### Decisões
+* **EDA sobre a bronze, antes da silver** -> decisões de dedup/hierarquia/escala nascem de evidência (EDA_005), não de intuição
+* **Guardrail `duplicatas_divergentes_intra_versao` em WARN** -> 32 chaves com cópias divergentes na mesma versão (padrão: duas com valor real, uma zerada); grava mesmo assim, sinalizado
+* **Hierarquia sem raiz de nível 1 (níveis 2-5)** -> derivação padrão funciona sem adaptação; `CD_CONTA_PAI` NULL no nível 2
+
+### Implementado
+* Bronze 105 (205.813 registros, 6/6 anos), EDA_005, silver 205 (203.345 registros), `test_integracao_dva` + tasks no job de testes, comentários UC (099) adicionados em 30/11 junto com os da DRA
+
+### Key Insight
+A correção mais valiosa foi um bug de configuração: a detecção de anos da `dva_silver` faltava em `FONTE_TABELA_DESTINO`/`fontes_config` — a primeira execução caiu no fallback `[2026]` e quase processou só o ano parcial. Ao adicionar uma fonte silver nova, a fonte de detecção entra JUNTO com a tabela no mesmo commit.
+
+---
+
 ## 03-15/11/2026 - Ampliação de Escopo: DFC (Demonstração do Fluxo de Caixa)
 
 ### Contexto
