@@ -7,6 +7,3 @@ resources:
       path: painel_observabilidade.lvdash.json
       display_name: "Painel Observabilidade CVM"
       warehouse_id: 4bab97bbd56ff57b
-      tags:
-        projeto: cvm
-        ambiente: ${bundle.target}
