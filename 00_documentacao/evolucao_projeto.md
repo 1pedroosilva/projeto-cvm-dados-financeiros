@@ -1301,3 +1301,24 @@ Expansão do pipeline para a quinta demonstração do ZIP anual da CVM: DVA (Dem
 ### Key Insight
 As duplicatas da fonte CVM não são erro: o CSV é um relatório extraído de sistema que repete linhas em cópias exatas por quebras de seção. O tratamento do projeto resolve o volume; a minoria divergente (uma cópia com valor zerado) só precisa de sinalização, não de bloqueio.
 
+---
+
+## 30/11/2026 - Correção Retroativa do Desempate VERSAO nas Silvers 201-205
+
+### Contexto
+A EDA_006 descobriu que a coluna `VERSAO` da CVM (retificações acumuladas no próprio arquivo, sincronizadas por pacote) tem múltiplos valores por ano em todas as 6 bronzes, e que as silvers 201-205 deduplicam apenas por `_versao_ingestao` — entre submissões CVM do mesmo ingest, a escolha da VERSAO era arbitrária. A silver 206 (DRA) já nasceu com o desempate em cascata `_versao_ingestao DESC, VERSAO DESC` (decisão EDA_006, opção 2). Antes de estender a correção às 5 silvers antigas, o EDA transversal `EDA_versao_retificacoes_silvers` (04_exploracao, sem numeral — o numeral mapeia 1:1 um demonstrativo/bronze) quantificou o impacto real por silver e ano.
+
+### Decisão
+* Estender o desempate em cascata às silvers 201-205, alinhando as 6 silvers ao padrão da 206
+* Evidência do EDA transversal (executado 30/11/2026, ambiente dev): 431 chaves corrigíveis, todas em 2021 (BPP 214, BPA 130, DVA 80, DFC 7, DRE 0); zero casos-borda (a VERSAO máxima sempre existe no último ingest — o filtro prévio MAX, opção 1 da EDA_006, ficou descartado); zero divergência de valor (a retificação da INTER & CO em 2021, versão 1→2, reemitiu os mesmos valores) — o impacto é de metadado (coluna VERSAO), nenhum valor publicado estava errado
+* Guardrail de divergência intra-submissão: mantém o estado atual por fonte (205 WARN em 32 chaves reais, 206 FAIL); a extensão às 201-204 fica como pendência separada, condicionada ao levantamento por bronze
+* Reprocessamento: apenas o ano de 2021 nas 5 silvers (o REPLACE WHERE cobre o ano atomicamente)
+
+### Implementado
+* Célula de dedup nas 5 silvers migrada de `coluna_versao="_versao_ingestao"` para `coluna_versao=["_versao_ingestao", col("VERSAO").cast(IntegerType())]`, com comentário citando a origem da decisão (201, 202, 203, 204 — com `METODO_DFC` na chave — e 205)
+* `EDA_versao_retificacoes_silvers` criado e executado; células de achado e conclusões preenchidas
+* Pendente: reprocessar 2021 nas 5 silvers e reexecutar o EDA para validar chaves_corrigiveis = 0
+
+### Key Insight
+Fotografia do dado não é lei da fonte, e medir antes de mudar separa urgência real de consistência: o EDA quantificou o impacto ANTES da migração e o resultado (zero valor divergente) reclassificou a correção de possível erro de valor publicado para correção de metadado — o que muda a ordem de prioridade, mas não a necessidade de consistência entre as 6 silvers.
+

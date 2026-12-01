@@ -188,10 +188,13 @@ for ano in ANOS_PROCESSAR:
             detalhes=f'Bronze com {count_bronze} registros para ano {ano}'
         )
 
+        # Dedup com desempate em cascata (decisão EDA_006, opção 2 — estendida à 201
+        # pelo EDA transversal de 30/11/2026): ingestão mais recente (_versao_ingestao
+        # DESC) e, dentro dela, submissão CVM mais recente (VERSAO DESC — a retificação sobrevive)
         df_versao_atual = deduplicar_por_versao(
             df_bronze,
             colunas_particao=["CNPJ_CIA", "DT_REFER", "CD_CONTA", "ORDEM_EXERC"],
-            coluna_versao="_versao_ingestao"
+            coluna_versao=["_versao_ingestao", col("VERSAO").cast(IntegerType())]
         )
 
         # GUARDRAIL: Unicidade da chave de negocio (alinhada com partitionBy da Window Function)
