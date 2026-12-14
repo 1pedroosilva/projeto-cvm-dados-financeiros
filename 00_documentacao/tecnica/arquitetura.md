@@ -130,6 +130,7 @@ O projeto segue a arquitetura medalhão, um padrão consolidado em lakehouse que
 * `104_cvm_dfp_dfc.py` → Tabela `{SCHEMA_BRONZE}.104_dfc_dfp`
 * `105_cvm_dfp_dva.py` → Tabela `{SCHEMA_BRONZE}.105_dva_dfp`
 * `106_cvm_dfp_dra.py` → Tabela `{SCHEMA_BRONZE}.106_dra_dfp`
+* `107_cvm_dfp_dmpl.py` → Tabela `{SCHEMA_BRONZE}.107_dmpl_dfp`
 
 **Pipeline**:
 1. **Leitura** do ZIP na Landing Zone
@@ -179,13 +180,14 @@ O projeto segue a arquitetura medalhão, um padrão consolidado em lakehouse que
 * `204_cvm_dfp_dfc.py` → Tabela `{SCHEMA_SILVER}.204_dfc_dfp`
 * `205_cvm_dfp_dva.py` → Tabela `{SCHEMA_SILVER}.205_dva_dfp`
 * `206_cvm_dfp_dra.py` → Tabela `{SCHEMA_SILVER}.206_dra_dfp`
+* `207_cvm_dfp_dmpl.py` → Tabela `{SCHEMA_SILVER}.207_dmpl_dfp`
 
 **Pipeline**:
 1. **Leitura da Bronze com Window Function** (filtro de submissão mais recente)
    ```python
    df_bronze = spark.table("{SCHEMA_BRONZE}.101_dre_dfp").filter(year(col("DT_REFER")) == ano)
    ```
-   Desempate padrão: `_versao_ingestao DESC`. Na 206 (DRA), cascata `_versao_ingestao DESC, VERSAO DESC` — a `VERSAO` interna da CVM numera retificações acumuladas no arquivo (padrão sistêmico das 6 fontes DFP, descoberto no EDA_006); a submissão mais alta (retificada) sobrevive.
+   Desempate em cascata `_versao_ingestao DESC, VERSAO DESC` em todas as silvers (201-207) — a `VERSAO` interna da CVM numera retificações acumuladas no arquivo (padrão sistêmico das 7 fontes DFP, descoberto no EDA_006 e migrado para 201-205 em 30/11/2026); a submissão mais alta (retificada) sobrevive.
 2. **Transformações**:
    - Conversão de tipos (`DT_REFER` → date, `VL_CONTA` → double)
    - Normalização de escala monetária (`VL_CONTA` × 1000 quando `ESCALA_MOEDA = "MIL"`)
@@ -233,7 +235,7 @@ O projeto segue a arquitetura medalhão, um padrão consolidado em lakehouse que
 3. Compara `Last-Modified` do `_metadata.json` na landing contra `last_modified_cvm` do controle
 4. Três estados: (1) nunca processado, (2) fantasma (SUCCESS sem dados), (3) republicado (metadado diverge do controle)
 5. Aplica janela temporal (`JANELA_ANOS_RELEVANTE`)
-6. Consolida 10 fontes: 5 Bronze + 5 Silver
+6. Consolida 14 fontes: 7 Bronze + 7 Silver
 
 > **Nota**: O notebook `000_orquestrador_pipeline.py` foi removido do job de produção (890867014997453) em 19/09/2026 e posteriormente excluído do workspace. A detecção agora é distribuída — cada notebook chama `inicializar_anos_processar()` independentemente. Busca por arquivos novos na CVM (HTTP) é responsabilidade do job diário de download.
 >
@@ -305,10 +307,10 @@ ANOS_PROCESSAR = inicializar_anos_processar()
 * Versionamento automático de arquivos atualizados
 
 **Scripts de Apoio** (`05_apoio/`):
-* `001_ddl_create_tables.py` - Criação de schemas e tabelas Unity Catalog
+* `001_ddl_create_tables.py` - Criação de schemas e tabelas Unity Catalog; convergência de schema (drift-check): coluna faltante = `ALTER ADD COLUMN` automático, divergência de tipo/coluna fora do DDL = PARAR
 * `004_verificacao_diaria_landing.py` - Download incremental CVM (HEAD + Last-Modified)
 * `005_transposicao_system.ipynb` - Transposição diária de `system.lakeflow` para `observabilidade_runs`/`observabilidade_tasks` via MERGE incremental
-* `099_ddl_table_comments.py` - Documentação de metadados
+* `099_ddl_table_comments.py` - Documentação de metadados (task do pipeline semanal, após o DDL)
 * `config_parametros.py` - Configuração centralizada
 * `jobs_metadata` (tabela) - Lookup `job_id → (job_name, ambiente)`, populada via MERGE de `system.lakeflow.jobs` filtrado por ambiente. Enriquece `observabilidade_runs` via JOIN (Fase 1 da refatoração de observabilidade)
 
@@ -323,6 +325,8 @@ ANOS_PROCESSAR = inicializar_anos_processar()
 | `103_cvm_dfp_bpp.py` | `{SCHEMA_BRONZE}.103_bpp_dfp` | BPP (Balanço Patrimonial Passivo) |
 | `104_cvm_dfp_dfc.py` | `{SCHEMA_BRONZE}.104_dfc_dfp` | DFC (Fluxo de Caixa, união MD+MI) |
 | `105_cvm_dfp_dva.py` | `{SCHEMA_BRONZE}.105_dva_dfp` | DVA (Valor Adicionado) |
+| `106_cvm_dfp_dra.py` | `{SCHEMA_BRONZE}.106_dra_dfp` | DRA (Resultado Abrangente) |
+| `107_cvm_dfp_dmpl.py` | `{SCHEMA_BRONZE}.107_dmpl_dfp` | DMPL (Mutações do Patrimônio Líquido) |
 
 **Características Técnicas:**
 * **Origem**: Leitura de Landing Zone (`{VOLUME_LANDING_DFP}/{ano}/`)
@@ -331,6 +335,7 @@ ANOS_PROCESSAR = inicializar_anos_processar()
 * **Controle**: Registro em `{SCHEMA_APOIO}.controle_ingestao`
 * **Idempotência**: Mesma versão de arquivo gera mesma versão de dados
 * **DFC (`104`)**: Une as variantes `DFC_MD` (método direto) e `DFC_MI` (método indireto) do arquivo `_con` em uma única tabela — cada companhia reporta em apenas um método por exercício, portanto a união é completa sem duplicação. A origem de cada registro fica em `_source_file`. Guardrail de arquivo vazio adaptado: interrompe apenas quando ambas as variantes estão vazias (anos parciais)
+* **DMPL (`107`)**: Único demonstrativo com coluna extra da fonte — `COLUNA_DF`, o componente do patrimônio líquido de cada linha (8 valores, ex.: Capital Social Integralizado, Patrimônio Líquido Consolidado; preenchida em 99,7% dos registros, EDA_007). DDL bronze com 16 colunas de negócio (15 do padrão + `COLUNA_DF` entre `DT_FIM_EXERC` e `CD_CONTA`)
 
 ### Camada Silver
 
@@ -343,6 +348,8 @@ ANOS_PROCESSAR = inicializar_anos_processar()
 | `203_cvm_dfp_bpp.py` | `{SCHEMA_SILVER}.203_bpp_dfp` | BPP transformada |
 | `204_cvm_dfp_dfc.py` | `{SCHEMA_SILVER}.204_dfc_dfp` | DFC transformada |
 | `205_cvm_dfp_dva.py` | `{SCHEMA_SILVER}.205_dva_dfp` | DVA transformada |
+| `206_cvm_dfp_dra.py` | `{SCHEMA_SILVER}.206_dra_dfp` | DRA transformada |
+| `207_cvm_dfp_dmpl.py` | `{SCHEMA_SILVER}.207_dmpl_dfp` | DMPL transformada |
 
 **Características Técnicas:**
 * **Filtro de versão**: Window Function (ROW_NUMBER) para selecionar versão mais recente
@@ -352,6 +359,7 @@ ANOS_PROCESSAR = inicializar_anos_processar()
 * **Particionamento**: Por ano (`ANO`)
 * **DFC (`204`)**: Coluna derivada `METODO_DFC` (de `GRUPO_DFP`) integra a chave de unicidade da deduplicação — junto de `CNPJ_CIA`, `DT_REFER`, `CD_CONTA`, `ORDEM_EXERC` — garantindo que registros de métodos distintos nunca colidam. Enriquecimento adicional com `TIPO_CONTA`
 * **DVA (`205`)**: Guardrail `duplicatas_divergentes_intra_versao` (WARN) sinaliza cópias com valores divergentes dentro da mesma versão de ingestão — padrão raro da fonte (EDA_005); as demais duplicatas são cópias exatas resolvidas pelo dedup padrão
+* **DMPL (`207`)**: A chave de negócio tem 5 colunas — acrescenta `COLUNA_DF` às 4 padrão (`CNPJ_CIA`, `DT_REFER`, `CD_CONTA`, `ORDEM_EXERC`), porque a mesma conta aparece uma vez por componente do patrimônio líquido (chave de 4 colunas inviável: 100% múltiplas, EDA_007). `COLUNA_DF` nula é normalizada em `SEM COLUNA_DF` via coalesce antes da dedup (chave determinística). Guardrail `duplicatas_divergentes_intra_versao` (WARN) — 101 chaves com cópias divergentes na fonte, padrão valor real + cópias zeradas, como na DVA
 
 ### Camada Gold
 
@@ -619,7 +627,7 @@ df_resultado = spark.sql("""
 
 **Referência técnica completa**: Ver skill `resiliencia-operacional` no projeto [databricks-genie-skills](https://github.com/1pedroosilva/databricks-genie-skills)
 
-> **Status de implementação (23/09/2026)**: Todos os 6 notebooks (101, 102, 103, 201, 202, 203) seguem o padrão de resiliência: `logging` estruturado, `try/except` por ano com isolamento de falhas, registro de `FAILED` no `controle_ingestao`, medição de duracao por ano (`time.time()`), relatório final com `anos_sucesso`/`anos_falha` e `raise RuntimeError` se houve falha.
+> **Status de implementação (14/12/2026)**: Todos os notebooks de produção Bronze/Silver (101-107, 201-207) seguem o padrão de resiliência: `logging` estruturado, `try/except` por ano com isolamento de falhas, registro de `FAILED` no `controle_ingestao`, medição de duracao por ano (`time.time()`), relatório final com `anos_sucesso`/`anos_falha` e `raise RuntimeError` se houve falha.
 
 ## Segurança e Compliance
 

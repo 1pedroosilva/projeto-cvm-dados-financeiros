@@ -125,6 +125,22 @@ A **DRA** amplia o resultado do período com os **outros resultados abrangentes*
 * **Escala monetária mista**: 98,5% em `MIL` — a silver normaliza para reais
 * **Desempate de retificações**: a silver 206 é a primeira a desempatar por `VERSAO` da CVM (cascata com `_versao_ingestao`) — ver "Reapresentação" abaixo
 
+## Demonstração das Mutações do Patrimônio Líquido (DMPL)
+
+### O que é a DMPL?
+
+A **DMPL** demonstra a evolução dos componentes do patrimônio líquido no exercício — capital social, reservas, lucros ou prejuízos acumulados e outros resultados abrangentes — do saldo inicial ao final, incluindo ajustes e distribuições.
+
+**Neste projeto**: só a DMPL consolidada (`DMPL_con`), sétimo e último demonstrativo DFP em escopo. É a única fonte com a coluna extra `COLUNA_DF`.
+
+### Regras (validadas no EDA_007 — 1.169.912 registros bronze, 2021-2026)
+
+* **`COLUNA_DF` é o componente do patrimônio líquido, não um período**: 8 valores (ex.: Capital Social Integralizado, Reservas de Capital, Lucros ou Prejuízos Acumulados, Patrimônio Líquido Consolidado), cada um em 12,46% dos registros; nula em 0,32% — normalizada em `SEM COLUNA_DF` na silver
+* **Chave de unicidade com 5 colunas** — `(CNPJ_CIA, DT_REFER, CD_CONTA, ORDEM_EXERC, COLUNA_DF)`: a mesma conta aparece uma vez por componente, então a chave de 4 colunas é inviável
+* **Plano de contas próprio `5.x`** (não o `2.x` da BPP): níveis 2-4, sem conta raiz de nível 1, 7 contas no nível 2 (`5.01`-`5.07`); a derivação hierárquica padrão funciona sem adaptação
+* **Duplicatas da fonte**: 11.388 chaves duplicadas — 11.287 com cópias exatas + 101 com cópias divergentes intra-submissão (padrão valor real + cópias zeradas, como na DVA) — guardrail `duplicatas_divergentes_intra_versao` em WARN
+* **VERSAO**: padrão sistêmico 5/5/5/4/3/1 em 2021-2026, como nas demais fontes
+
 ## Estrutura dos Dados Fonte (CVM)
 
 ### Formato de Entrega
@@ -135,6 +151,7 @@ A **DRA** amplia o resultado do período com os **outros resultados abrangentes*
 * **Arquivos DFC Consolidada**: `dfp_cia_aberta_DFC_MD_con_{ANO}.csv` e `dfp_cia_aberta_DFC_MI_con_{ANO}.csv`
 * **Arquivo DVA Consolidada**: `dfp_cia_aberta_DVA_con_{ANO}.csv`
 * **Arquivo DRA Consolidada**: `dfp_cia_aberta_DRA_con_{ANO}.csv`
+* **Arquivo DMPL Consolidada**: `dfp_cia_aberta_DMPL_con_{ANO}.csv`
 * **Encoding**: ISO-8859-1 (Latin-1)
 * **Separador**: `;` (ponto e vírgula)
 
@@ -160,12 +177,12 @@ A **DRA** amplia o resultado do período com os **outros resultados abrangentes*
 * `ST_CONTA_FIXA`: Indica se a conta é fixa na estrutura da DRE
 
 **Metadados**:
-* `VERSAO`: Número da submissão do documento (1 = original; 2+ = retificações acumuladas no próprio arquivo). Padrão sistêmico das 6 fontes DFP, sincronizado por pacote: até 5 submissões por empresa/ano (5/5/5/4/3/1 em 2021-2026 — EDA_006)
+* `VERSAO`: Número da submissão do documento (1 = original; 2+ = retificações acumuladas no próprio arquivo). Padrão sistêmico das 7 fontes DFP, sincronizado por pacote: até 5 submissões por empresa/ano (5/5/5/4/3/1 em 2021-2026 — EDA_006, confirmado na DMPL no EDA_007)
 * `GRUPO_DFP`: Tipo de demonstração (DF Consolidada - Demonstração do Resultado)
 * `MOEDA`: Moeda dos valores (geralmente REAL)
 * `ESCALA_MOEDA`: Escala monetária (MIL = milhares de reais, UNIDADE = reais)
 
-> **Chave de unicidade da Silver**: A Silver deduplica por **4 colunas** — `(CNPJ_CIA, DT_REFER, CD_CONTA, ORDEM_EXERC)` — e não por todas as colunas listadas acima. `VERSAO` é colapsada pela Window Function (mantém apenas a versão mais recente); `GRUPO_DFP` é garantida pela separação de tabelas (uma tabela Bronze por tipo de demonstração). Detalhes técnicos em [`guardrails.md`](../tecnica/guardrails.md).
+> **Chave de unicidade da Silver**: A Silver deduplica por **4 colunas** — `(CNPJ_CIA, DT_REFER, CD_CONTA, ORDEM_EXERC)`; **5 na DFC** (`+ METODO_DFC`) e **na DMPL** (`+ COLUNA_DF`, nula normalizada em `SEM COLUNA_DF`) — e não por todas as colunas listadas acima. `VERSAO` é colapsada pela Window Function (mantém apenas a versão mais recente); `GRUPO_DFP` é garantida pela separação de tabelas (uma tabela Bronze por tipo de demonstração). Detalhes técnicos em [`guardrails.md`](../tecnica/guardrails.md).
 
 ## Conceitos de Negócio
 
@@ -199,7 +216,7 @@ Empresas podem **reapresentar** demonstrações financeiras corrigidas quando:
 * Mudanças em normas contábeis
 * Reclassificações
 
-**Campo VERSAO**: Numera as submissões (1 = original, 2+ = retificações). Duas camadas de versionamento coexistem no pipeline: `_versao_ingestao` (interna — reingestões do pacote) e `VERSAO` (CVM — retificações da empresa). A silver 206 desempata em cascata (`_versao_ingestao DESC, VERSAO DESC`): entre original e retificado, sobrevive o **retificado**. As silvers 201-205 ainda colapsam arbitrariamente entre submissões internas — correção retroativa pendente (frente separada, mais impactada: BPP, até 244.656 registros retificados/ano).
+**Campo VERSAO**: Numera as submissões (1 = original, 2+ = retificações). Duas camadas de versionamento coexistem no pipeline: `_versao_ingestao` (interna — reingestões do pacote) e `VERSAO` (CVM — retificações da empresa). Todas as silvers desempatam em cascata (`_versao_ingestao DESC, VERSAO DESC`): entre original e retificado, sobrevive o **retificado**. A cascata nasceu na 206 (EDA_006), foi migrada para as 201-205 em 30/11/2026 e aplicada por construção na 207.
 
 ## Hierarquia de Contas
 
@@ -249,15 +266,16 @@ A camada Silver enriquece os dados com 4 colunas derivadas da estrutura hierárq
 
 * Uma empresa pode ter múltiplas versões do mesmo documento
 * **Regra**: Sempre usar a **última versão** (MAX(VERSAO) por empresa/período)
-* **Implementação Silver**: A Window Function `PARTITION BY (CNPJ_CIA, DT_REFER, CD_CONTA, ORDEM_EXERC) ORDER BY _versao_ingestao DESC` seleciona `row_number() == 1`. `VERSAO` não participa da chave de unicidade — é consumida pelo ordenamento. Ver [`guardrails.md`](../tecnica/guardrails.md).
+* **Implementação Silver**: A Window Function `PARTITION BY` pela chave de negócio da fonte, `ORDER BY _versao_ingestao DESC, VERSAO DESC`, seleciona `row_number() == 1`. `VERSAO` não participa da chave de unicidade — é consumida pelo ordenamento. Ver [`guardrails.md`](../tecnica/guardrails.md).
 
 ### Chave de Unicidade da Silver
 
-A chave de negócio da Silver é composta por **4 colunas** — **5 na DFC**, que acrescenta `METODO_DFC`:
+A chave de negócio da Silver é composta por **4 colunas** — **5 na DFC** (acrescenta `METODO_DFC`) e **na DMPL** (acrescenta `COLUNA_DF`, nula normalizada em `SEM COLUNA_DF` antes da dedup):
 
 ```
-(CNPJ_CIA, DT_REFER, CD_CONTA, ORDEM_EXERC)               — DRE, BPA, BPP
+(CNPJ_CIA, DT_REFER, CD_CONTA, ORDEM_EXERC)               — DRE, BPA, BPP, DVA, DRA
 (CNPJ_CIA, DT_REFER, CD_CONTA, ORDEM_EXERC, METODO_DFC)   — DFC
+(CNPJ_CIA, DT_REFER, CD_CONTA, ORDEM_EXERC, COLUNA_DF)   — DMPL
 ```
 
 `VERSAO` e `GRUPO_DFP` — listadas acima como colunas principais da fonte CVM — **não participam da deduplicação** na Silver:
@@ -311,6 +329,12 @@ A chave de negócio da Silver é composta por **4 colunas** — **5 na DFC**, qu
 * **CVM**: Comissão de Valores Mobiliários
 * **DFP**: Demonstrações Financeiras Padronizadas
 * **DRE**: Demonstração do Resultado do Exercício
+* **DMPL**: Demonstração das Mutações do Patrimônio Líquido
+* **DFC**: Demonstração dos Fluxos de Caixa
+* **DVA**: Demonstração do Valor Adicionado
+* **DRA**: Demonstração do Resultado Abrangente
+* **BPA**: Balanço Patrimonial Ativo
+* **BPP**: Balanço Patrimonial Passivo
 * **CNPJ**: Cadastro Nacional da Pessoa Jurídica
 * **CIA**: Companhia (empresa)
 * **B3**: Brasil, Bolsa, Balcão (bolsa de valores brasileira)

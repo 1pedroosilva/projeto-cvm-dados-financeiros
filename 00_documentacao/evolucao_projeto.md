@@ -17,6 +17,45 @@ Registro cronológico de decisões arquiteturais e aprendizados técnicos do pro
 
 ---
 
+## 14/12/2026 - Orquestração Completa e Convergência de Schema (Drift-Check)
+
+### Contexto
+A frente DMPL (bronze 107, silver 207, testes) estava construída e validada em dev, mas fora dos jobs do bundle: `job_pipeline_semanal.yml` sem 107/207, `job_testes_integracao.yml` sem o trilho DMPL, ambiente test sem as tabelas. O 099 (comentários UC) rodava só manualmente.
+
+### Decisões
+* **099 entra no pipeline semanal**: é idempotente (só `ALTER ... SET COMMENT`), rodando após o DDL mantém o UC documentado sem intervenção manual a cada fonte nova.
+* **Convergência de schema no 001_ddl (drift-check)**: `CREATE IF NOT EXISTS` não atualiza tabelas antigas — a 001 compara cada tabela do DDL com o schema real do UC: coluna faltante → `ALTER ADD COLUMN` automático (aditivo, sem risco); tipo divergente, coluna fora do DDL ou tabela fora do DDL → **PARA** com relatório. Substituição de tabela nunca é automática (DROP seria decisão consciente): em dev, `controle_ingestao` sem histórico quebraria a idempotência e a bronze tem 1M+ linhas.
+
+### Implementado
+* `job_pipeline_semanal.yml`: 16 tasks (DDL + 7 trilhos Bronze/Silver + `ddl_table_comments`); `job_testes_integracao.yml`: 22 tasks (trilho DMPL completo, fail-fast após DRA). `bundle validate` + `bundle deploy` em dev e test (execução do usuário).
+* Ambiente test: `controle_ingestao` convergido manualmente (faltavam `bytes_arquivo`, `id_execucao` — divergência detectada em run E2E; dev tinha as colunas, test não).
+* 001_ddl refatorado: cada CREATE vira variável `DDL_*` (21 tabelas) e célula nova de convergência compara com `information_schema`.
+* Run de testes em test: **22/22 SUCCESS** (run `779044635041356`); contagens 107/207 em test batem com dev (bronze 2021: 224.914; silver 224.410).
+
+### Key Insight
+O drift de schema silencioso é um verde falso estrutural: `CREATE IF NOT EXISTS` passa verde com tabela antiga e a falha só explode na task que insere na coluna nova — longe da causa. Guardrail estrutural no DDL converte o drift em falha **no lugar certo** (criação) e corrige sozinho o que é seguro. Detalhe de plataforma: `information_schema.columns` retorna tipos em MAIÚSCULAS com BIGINT como `LONG` — comparar DDL vs catálogo exige normalização explícita (o próprio drift-check pegou o bug do mapa de tipos na primeira execução).
+
+---
+
+## 13-14/12/2026 - Ampliação de Escopo: DMPL (Demonstração das Mutações do Patrimônio Líquido)
+
+### Contexto
+Sétima e última frente DFP (sequência acordada: DFC → DVA/DRA → DMPL). Único demonstrativo com coluna extra na fonte: `COLUNA_DF`.
+
+### Decisões
+* **Chave de negócio com 5 colunas (acrescenta `COLUNA_DF`)** -> a chave de 4 colunas é inviável (a mesma conta aparece uma vez por componente do PL; 100% das chaves de 4 colunas são múltiplas)
+* **Coalesce de `COLUNA_DF` nula em `SEM COLUNA_DF` antes da dedup** -> 0,32% de NULLs (3.736 registros); chave determinística em vez de NULL quebrando o agrupamento
+* **Guardrail intra-submissão em WARN (estilo 205, não FAIL da 206)** -> 101 chaves com cópias divergentes reais (padrão valor real + cópias zeradas, como na DVA)
+* **Desempate em cascata por construção** -> herdado da correção retroativa de 30/11 (201-206); sem decisão nova
+
+### Implementado
+* Bronze 107 (1.169.912 registros, 6/6 anos), EDA_007 (COLUNA_DF = 8 componentes do PL, cada um em 12,46% dos registros; plano de contas próprio 5.x), silver 207 (1.155.652 registros = exatamente as chaves únicas de 5 colunas; WARN em 101 chaves como previsto), `test_integracao_dmpl` (6/6), comentários UC (099), DDLs 107/207, config com `dmpl`/`dmpl_silver` (14ª fonte)
+
+### Key Insight
+`COLUNA_DF` parecia metadado opcional (99,7% preenchida), mas é a coluna que sustenta a unicidade da tabela: sem ela a DMPL não tem chave de negócio. A hipótese inicial (saldo anterior vs. exercício) foi refutada pelo EDA — são os componentes do PL, cada linha da mesma conta é um componente distinto. Descobrir o papel semântico de uma coluna exclusiva de uma fonte ANTES de definir a chave da silver.
+
+---
+
 ## 29-30/11/2026 - Ampliação de Escopo: DRA (Demonstração do Resultado Abrangente)
 
 ### Contexto
