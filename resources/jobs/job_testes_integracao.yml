@@ -1,6 +1,6 @@
 # Job Testes de Integração - Pipeline CVM
 # Propósito: Validação E2E (Bronze → Silver) em schemas isolados
-# Escopo: Pipelines DRE, BPA, BPP, DFC, DVA e DRA completos para ano 2021 (volume minimo, execucao rapida)
+# Escopo: Pipelines DRE, BPA, BPP, DFC, DVA, DRA e DMPL completos para ano 2021 (volume minimo, execucao rapida)
 # Estratégia: Fail-fast via depends_on - falha em teste bloqueia próximos
 
 resources:
@@ -302,7 +302,51 @@ resources:
               JOB_NAME: "{{job.name}}"
               TRIGGER_TYPE: "{{job.trigger.type}}"
 
-        # TASK 20: Limpar schemas de teste (COMENTADO - manter dados para debug)
+        # TASK 20: Ingestao Bronze DMPL para ano 2021
+        - task_key: test_bronze_dmpl_2021
+          depends_on:
+            - task_key: validacoes_integracao_dra
+          notebook_task:
+            notebook_path: ../../01_bronze/107_cvm_dfp_dmpl.py
+            base_parameters:
+              AMBIENTE: ${bundle.target}
+              JOB_ID: "{{job.id}}"
+              RUN_ID: "{{job.run_id}}"
+              TASK_KEY: "{{task.name}}"
+              JOB_NAME: "{{job.name}}"
+              TRIGGER_TYPE: "{{job.trigger.type}}"
+              ANOS_OVERRIDE: "2021"
+
+        # TASK 21: Transformacao Silver DMPL para ano 2021
+        - task_key: test_silver_dmpl_2021
+          depends_on:
+            - task_key: test_bronze_dmpl_2021
+          notebook_task:
+            notebook_path: ../../02_silver/207_cvm_dfp_dmpl.py
+            base_parameters:
+              AMBIENTE: ${bundle.target}
+              JOB_ID: "{{job.id}}"
+              RUN_ID: "{{job.run_id}}"
+              TASK_KEY: "{{task.name}}"
+              JOB_NAME: "{{job.name}}"
+              TRIGGER_TYPE: "{{job.trigger.type}}"
+              ANOS_OVERRIDE: "2021"
+
+        # TASK 22: Validacoes de integracao DMPL (contagens, PKs, metadados)
+        - task_key: validacoes_integracao_dmpl
+          depends_on:
+            - task_key: test_silver_dmpl_2021
+          notebook_task:
+            notebook_path: ../../06_testes/test_integracao_dmpl.py
+            base_parameters:
+              AMBIENTE: ${bundle.target}
+              JOB_ID: "{{job.id}}"
+              RUN_ID: "{{job.run_id}}"
+              TASK_KEY: "{{task.name}}"
+              JOB_NAME: "{{job.name}}"
+              TRIGGER_TYPE: "{{job.trigger.type}}"
+
+        # TASK 23: Limpar schemas de teste (COMENTADO - manter dados para debug)
         # Descomente quando testes estiverem estáveis e você não precisar mais
         # inspecionar os dados após falhas
         #

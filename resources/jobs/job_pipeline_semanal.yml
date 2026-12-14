@@ -1,5 +1,6 @@
 # Job CVM - Pipeline Completo Semanal
-# Bronze -> Silver para DRE, BPA, BPP, DFC, DVA, DRA em seis trilhos paralelos.
+# Bronze -> Silver para DRE, BPA, BPP, DFC, DVA, DRA, DMPL em sete trilhos paralelos.
+# 099 aplica comentarios de tabela/coluna no UC apos o DDL.
 # Sem orquestrador e sem download (assumido ja feito pelo job diario).
 
 resources:
@@ -179,6 +180,45 @@ resources:
             - task_key: bronze_dra
           notebook_task:
             notebook_path: ../../02_silver/206_cvm_dfp_dra.py
+            base_parameters:
+              AMBIENTE: ${bundle.target}
+              JOB_ID: "{{job.id}}"
+              RUN_ID: "{{job.run_id}}"
+              TASK_KEY: "{{task.name}}"
+              JOB_NAME: "{{job.name}}"
+              TRIGGER_TYPE: "{{job.trigger.type}}"
+
+        - task_key: bronze_dmpl
+          depends_on:
+            - task_key: ddl_create_tables
+          notebook_task:
+            notebook_path: ../../01_bronze/107_cvm_dfp_dmpl.py
+            base_parameters:
+              AMBIENTE: ${bundle.target}
+              JOB_ID: "{{job.id}}"
+              RUN_ID: "{{job.run_id}}"
+              TASK_KEY: "{{task.name}}"
+              JOB_NAME: "{{job.name}}"
+              TRIGGER_TYPE: "{{job.trigger.type}}"
+
+        - task_key: silver_dmpl
+          depends_on:
+            - task_key: bronze_dmpl
+          notebook_task:
+            notebook_path: ../../02_silver/207_cvm_dfp_dmpl.py
+            base_parameters:
+              AMBIENTE: ${bundle.target}
+              JOB_ID: "{{job.id}}"
+              RUN_ID: "{{job.run_id}}"
+              TASK_KEY: "{{task.name}}"
+              JOB_NAME: "{{job.name}}"
+              TRIGGER_TYPE: "{{job.trigger.type}}"
+
+        - task_key: ddl_table_comments
+          depends_on:
+            - task_key: ddl_create_tables
+          notebook_task:
+            notebook_path: ../../05_apoio/099_ddl_table_comments.py
             base_parameters:
               AMBIENTE: ${bundle.target}
               JOB_ID: "{{job.id}}"
