@@ -3,6 +3,7 @@
 # [tool.databricks.environment]
 # environment_version = "6"
 # ///
+# DBTITLE 1,Documentação
 # MAGIC %md
 # MAGIC # Transformação Silver - DRA DFP CVM
 # MAGIC
@@ -58,10 +59,12 @@
 
 # COMMAND ----------
 
+# DBTITLE 1,CARREGAR CONFIGURAÇÕES
 # MAGIC %run ../05_apoio/config_parametros
 
 # COMMAND ----------
 
+# DBTITLE 1,IMPORTS TRANSFORMAÇÕES
 import sys, os
 
 _ctx = dbutils.notebook.entry_point.getDbutils().notebook().getContext()
@@ -73,6 +76,7 @@ from transformacoes_silver import normalizar_escala_monetaria, derivar_hierarqui
 
 # COMMAND ----------
 
+# DBTITLE 1,Inicializar Anos a Processar
 # Captura explícita do retorno com guardrail de lista vazia
 # CARGA=completa força todos os anos
 ANOS_PROCESSAR = inicializar_anos_processar()
@@ -82,6 +86,7 @@ if not ANOS_PROCESSAR:
 
 # COMMAND ----------
 
+# DBTITLE 1,IMPORTS
 from pyspark.sql.functions import col, to_date, year, quarter, month, current_timestamp, count, countDistinct
 from pyspark.sql.types import DoubleType, IntegerType
 import logging
@@ -89,6 +94,7 @@ import time
 
 # COMMAND ----------
 
+# DBTITLE 1,CONFIGURAÇÃO E PARÂMETROS
 # Configurar logging estruturado e exibir parâmetros do processamento
 # Logging estruturado permite rastreabilidade completa da execução
 
@@ -108,6 +114,7 @@ logger.info("="*80)
 
 # COMMAND ----------
 
+# DBTITLE 1,ORQUESTRAÇÃO RESILIENTE
 # Orquestração resiliente: try/except POR ano para isolamento de falhas
 # Se um ano falhar, os demais continuam sendo processados
 
@@ -414,6 +421,7 @@ for ano in ANOS_PROCESSAR:
 
 # COMMAND ----------
 
+# DBTITLE 1,RELATÓRIO FINAL
 # RELATÓRIO FINAL
 logger.info(f"\n{'='*80}")
 logger.info(f"SILVER DRA - RELATÓRIO FINAL")
