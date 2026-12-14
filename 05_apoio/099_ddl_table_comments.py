@@ -13,7 +13,7 @@
 # MAGIC ## Abordagem
 # MAGIC * **Metadados de tabela**: Descrição de propósito, origem, frequência, estratégia de processamento
 # MAGIC * **Metadados de coluna**: Descrição de cada campo (significado de negócio, formato, origem)
-# MAGIC * **Cobertura**: Todas as tabelas Bronze e Silver (DRE, BPA, BPP e DFC)
+# MAGIC * **Cobertura**: Todas as tabelas Bronze e Silver (DRE, BPA, BPP, DFC, DVA, DRA e DMPL)
 # MAGIC
 # MAGIC ## Estrutura
 # MAGIC Para cada tabela:
@@ -498,6 +498,91 @@ for col, desc in [
     spark.sql(f"COMMENT ON COLUMN {SCHEMA_SILVER}.206_dra_dfp.{col} IS '{desc}'")
 
 print("✅ Tabela silver 206_dra_dfp documentada")
+
+# COMMAND ----------
+
+# DBTITLE 1,DOCUMENTAÇÃO DA TABELA BRONZE - 107_dmpl_dfp
+# Documentação da tabela bronze DMPL
+spark.sql(f"""
+COMMENT ON TABLE {SCHEMA_BRONZE}.107_dmpl_dfp IS 
+'Demonstração das Mutações do Patrimônio Líquido (DMPL) - Dados brutos extraídos do portal de Dados Abertos da CVM. 
+Único demonstrativo com a coluna COLUNA_DF, que identifica o componente do patrimônio líquido de cada linha (EDA_007). 
+Mantém a estrutura original dos arquivos DFP (Demonstrações Financeiras Padronizadas) publicados pelas companhias abertas brasileiras.
+Frequência: Anual | Fonte: Portal CVM | Processamento: APPEND incremental (com versionamento) | Metadados: _versao_ingestao, _last_modified_cvm, _ingest_ts, _source_file'
+""")
+
+# Documentação das colunas bronze
+for col, desc in [
+    ('CNPJ_CIA', 'CNPJ da companhia (formato: XX.XXX.XXX/XXXX-XX)'),
+    ('DT_REFER', 'Data de referência do documento (formato: YYYY-MM-DD)'),
+    ('VERSAO', 'Número da submissão do documento na CVM (1 = original; 2+ = retificações acumuladas no próprio arquivo)'),
+    ('DENOM_CIA', 'Denominação social da companhia (razão social)'),
+    ('CD_CVM', 'Código CVM da companhia (identificador único na CVM)'),
+    ('GRUPO_DFP', 'Grupo da demonstração (ex: DF Consolidadas, DF Individuais)'),
+    ('MOEDA', 'Moeda utilizada na demonstração (ex: REAL)'),
+    ('ESCALA_MOEDA', 'Escala de valores (ex: UNIDADE, MIL, MILHAO)'),
+    ('ORDEM_EXERC', 'Ordem do exercício (ex: ÚLTIMO, PENÚLTIMO)'),
+    ('DT_INI_EXERC', 'Data de início do exercício fiscal (formato: YYYY-MM-DD)'),
+    ('DT_FIM_EXERC', 'Data de fim do exercício fiscal (formato: YYYY-MM-DD)'),
+    ('COLUNA_DF', 'Componente do patrimônio líquido que a linha representa (ex: Capital Social Integralizado, Reservas de Lucro, Patrimônio Líquido Consolidado) - coluna exclusiva da DMPL, preenchida em 99,7% dos registros (EDA_007)'),
+    ('CD_CONTA', 'Código da conta contábil (plano próprio da DMPL, estrutura 5.x hierárquica com pontos)'),
+    ('DS_CONTA', 'Descrição da conta contábil (texto livre da empresa)'),
+    ('VL_CONTA', 'Valor da conta contábil (string conforme extraído da CVM)'),
+    ('ST_CONTA_FIXA', 'Indica se a conta é fixa (S/N) - controla se a conta aparece sempre na estrutura padrão'),
+    ('_versao_ingestao', 'Versão da ingestão (incrementa a cada nova carga do mesmo arquivo)'),
+    ('_last_modified_cvm', 'Last-Modified header do arquivo na CVM (usado para detectar atualizações)'),
+    ('_ingest_ts', 'Timestamp de ingestão dos dados (metadado técnico)'),
+    ('_source_file', 'Nome do arquivo de origem da CVM (metadado técnico)')
+]:
+    spark.sql(f"COMMENT ON COLUMN {SCHEMA_BRONZE}.107_dmpl_dfp.{col} IS '{desc}'")
+
+print("✅ Tabela bronze 107_dmpl_dfp documentada")
+
+# COMMAND ----------
+
+# DBTITLE 1,DOCUMENTAÇÃO DA TABELA SILVER - 207_dmpl_dfp
+# Documentação da tabela silver DMPL
+spark.sql(f"""
+COMMENT ON TABLE {SCHEMA_SILVER}.207_dmpl_dfp IS 
+'Demonstração das Mutações do Patrimônio Líquido (DMPL) - Dados transformados e enriquecidos. 
+Transformações aplicadas: (1) Conversão de tipos de dados, (2) Deduplicação por chave de negócio (CNPJ_CIA, DT_REFER, COLUNA_DF, CD_CONTA, ORDEM_EXERC) 
+com desempate em cascata (_versao_ingestao DESC, VERSAO DESC - a retificação substitui o relatório original, decisão EDA_007) e 
+coalesce de COLUNA_DF nula em SEM COLUNA_DF antes da deduplicação (chave determinística), 
+(3) Tratamento de nulls críticos, (4) Enriquecimento com colunas temporais (ANO, TRIMESTRE, MES) e hierárquicas 
+(NIVEL_CONTA, CD_CONTA_PAI, CD_CONTA_RAIZ, TIPO_CONTA), (5) Normalização de escala monetária (MIL → reais). 
+Qualidade: Dados limpos e prontos para análise | Origem: {SCHEMA_BRONZE}.107_dmpl_dfp | Processamento: REPLACE WHERE (substituição atômica por período) | Particionamento: ANO'
+""")
+
+# Documentação das colunas silver
+for col, desc in [
+    ('CNPJ_CIA', 'CNPJ da companhia (formato: XX.XXX.XXX/XXXX-XX)'),
+    ('DT_REFER', 'Data de referência do documento (tipo DATE)'),
+    ('VERSAO', 'Número da submissão na CVM (tipo INT); a silver retém a mais alta por chave - retificação substitui o original'),
+    ('DENOM_CIA', 'Denominação social da companhia (razão social)'),
+    ('CD_CVM', 'Código CVM da companhia (tipo INT)'),
+    ('GRUPO_DFP', 'Grupo da demonstração (ex: DF Consolidadas, DF Individuais)'),
+    ('MOEDA', 'Moeda utilizada na demonstração (ex: REAL)'),
+    ('ESCALA_MOEDA', 'Escala original da fonte (preservada para rastreabilidade; VL_CONTA já normalizado para reais)'),
+    ('ORDEM_EXERC', 'Ordem do exercício (ex: ÚLTIMO, PENÚLTIMO)'),
+    ('DT_INI_EXERC', 'Data de início do exercício fiscal (tipo DATE)'),
+    ('DT_FIM_EXERC', 'Data de fim do exercício fiscal (tipo DATE)'),
+    ('COLUNA_DF', 'Componente do patrimônio líquido da linha; nulos da bronze normalizados em SEM COLUNA_DF (coalesce) - integra a chave de deduplicação (EDA_007)'),
+    ('CD_CONTA', 'Código da conta contábil (plano próprio da DMPL, estrutura 5.x hierárquica com pontos)'),
+    ('DS_CONTA', 'Descrição da conta contábil (texto livre da empresa - joins e filtros por CD_CONTA)'),
+    ('VL_CONTA', 'Valor da conta contábil (tipo DOUBLE, em reais - escala MIL normalizada ×1000)'),
+    ('ANO', 'Ano extraído de DT_REFER (tipo INT) - Coluna de particionamento'),
+    ('TRIMESTRE', 'Trimestre extraído de DT_REFER (tipo INT, valores: 1-4)'),
+    ('MES', 'Mês extraído de DT_REFER (tipo INT, valores: 1-12)'),
+    ('DT_PROCESSAMENTO', 'Timestamp de processamento da transformação (tipo TIMESTAMP)'),
+    ('ST_CONTA_FIXA', 'Conta fixa da estrutura padrão (S/N)'),
+    ('NIVEL_CONTA', 'Nível hierárquico derivado de CD_CONTA (níveis 2-4 na DMPL, sem raiz de nível 1)'),
+    ('CD_CONTA_PAI', 'Conta pai derivada (NULL para nível 2 = raiz na DMPL)'),
+    ('CD_CONTA_RAIZ', 'Primeiro segmento de CD_CONTA antes do primeiro ponto'),
+    ('TIPO_CONTA', 'TOTALIZADORA (nível ≤2) ou ANALITICA (nível >2)')
+]:
+    spark.sql(f"COMMENT ON COLUMN {SCHEMA_SILVER}.207_dmpl_dfp.{col} IS '{desc}'")
+
+print("✅ Tabela silver 207_dmpl_dfp documentada")
 
 # COMMAND ----------
 

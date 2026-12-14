@@ -303,12 +303,14 @@ FONTE_TABELA_DESTINO = {
     'dfc': f"{CATALOG_NAME}.{SCHEMA_BRONZE}.104_dfc_dfp",
     'dva': f"{CATALOG_NAME}.{SCHEMA_BRONZE}.105_dva_dfp",
     'dra': f"{CATALOG_NAME}.{SCHEMA_BRONZE}.106_dra_dfp",
+    'dmpl': f"{CATALOG_NAME}.{SCHEMA_BRONZE}.107_dmpl_dfp",
     'dre_silver': f"{CATALOG_NAME}.{SCHEMA_SILVER}.201_dre_dfp",
     'bpa_silver': f"{CATALOG_NAME}.{SCHEMA_SILVER}.202_bpa_dfp",
     'bpp_silver': f"{CATALOG_NAME}.{SCHEMA_SILVER}.203_bpp_dfp",
     'dfc_silver': f"{CATALOG_NAME}.{SCHEMA_SILVER}.204_dfc_dfp",
     'dva_silver': f"{CATALOG_NAME}.{SCHEMA_SILVER}.205_dva_dfp",
     'dra_silver': f"{CATALOG_NAME}.{SCHEMA_SILVER}.206_dra_dfp",
+    'dmpl_silver': f"{CATALOG_NAME}.{SCHEMA_SILVER}.207_dmpl_dfp",
 }
 
 # ============================================================================
@@ -949,6 +951,31 @@ COLUNAS_ESSENCIAIS_DRA = [
 # DRA (resultado abrangente) segue o mesmo schema da DRE: demonstração de período,
 # com DT_INI_EXERC e DT_FIM_EXERC. Fonte única (CSV DRA _con consolidado).
 
+COLUNAS_ESSENCIAIS_DMPL = [
+    "CNPJ_CIA",
+    "DT_REFER",
+    "VERSAO",
+    "DENOM_CIA",
+    "CD_CVM",
+    "GRUPO_DFP",
+    "MOEDA",
+    "ESCALA_MOEDA",
+    "ORDEM_EXERC",
+    "DT_INI_EXERC",
+    "DT_FIM_EXERC",
+    "COLUNA_DF",
+    "CD_CONTA",
+    "DS_CONTA",
+    "VL_CONTA",
+    "ST_CONTA_FIXA"
+]
+
+# DMPL (mutações do patrimônio líquido) segue o schema da DRE + COLUNA_DF, que
+# indica o COMPONENTE DO PL a que o valor pertence (Capital Social, Reservas,
+# ORA, Não Controladores, LP Acumulados, Reservas de Lucro, PL, PL Consolidado —
+# confirmado no EDA_007, 14/12/2026; hipótese de 'exercício atual/anterior' refutada).
+# Fonte única (CSV DMPL _con consolidado).
+
 COLUNAS_ESSENCIAIS_BPA = [
     "CNPJ_CIA",
     "DT_REFER",
@@ -1096,12 +1123,14 @@ def inicializar_anos_processar(force_anos: list = None, silent: bool = False) ->
                 ('dfc', 'dfc'),
                 ('dva', 'dva'),
                 ('dra', 'dra'),
+                ('dmpl', 'dmpl'),
                 ('dre_silver', 'dre'),
                 ('bpa_silver', 'bpa'),
                 ('bpp_silver', 'bpp'),
                 ('dfc_silver', 'dfc'),
                 ('dva_silver', 'dva'),
-                ('dra_silver', 'dra')
+                ('dra_silver', 'dra'),
+                ('dmpl_silver', 'dmpl')
             ]
 
             anos_consolidados = set()
